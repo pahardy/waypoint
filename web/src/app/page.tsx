@@ -28,6 +28,9 @@ export default function Home() {
       <Link href="/sources" className="text-sky underline">
         Sources
       </Link>
+      <Link href="/about" className="text-sky underline">
+        About
+      </Link>
       <Disclaimer />
     </main>
   );
