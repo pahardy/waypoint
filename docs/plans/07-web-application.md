@@ -81,6 +81,21 @@ companion):
 - Spec capability 5 is covered; sharing with an instructor waits for
   accounts and consent.
 
+`/sources`, issue #54:
+- Every row of the `document` table as a card: title, publisher, TP
+  number, edition, publication date, download date and a link to the
+  original. Two groups, Canadian sources then non-Canadian background,
+  each alphabetical by title. Non-CA cards carry the NON-CANADIAN badge
+  and say they are background only, not Canadian requirements. Linked
+  from the home page.
+- API: `GET /sources`, read-only; no migration.
+- 11 documents, not the 12 the issue counted: TP 11919 has chunks but is
+  kept out of the knowledge base (plan 02), so it has no `document` row.
+- Tests: 2 API, 2 web unit, 6 end-to-end on desktop and phone (home page
+  link; groups, badge and note; axe clean in both themes). The CI
+  database has no documents, so the stub server returns two fixed ones
+  (CARs and the FAA PHAK) in place of the query.
+
 ## Tests
 
 Component (CI, Vitest and React Testing Library):

@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
-from waypoint_api import attempts, exams, flight_test, llm, progress, sessions
+from waypoint_api import attempts, exams, flight_test, llm, progress, sessions, sources
 from waypoint_api.ask import database_search
 from waypoint_api.conversations import Conversation, SavedMessage, load, save
 from waypoint_api.exercises import Exercise, Scenario, source_passages
@@ -280,6 +280,14 @@ def rate_confidence(
     """Set or clear the student's confidence in an answered objective."""
     if not progress.rate(conn, objective_id, body.confidence):
         raise HTTPException(404, "Answer a question on this objective first.")
+
+
+@app.get("/sources")
+def list_sources(
+    conn: Annotated[psycopg.Connection, Depends(database)],
+) -> list[sources.Source]:
+    """Every ingested document with its edition and dates, Canadian first."""
+    return sources.load(conn)
 
 
 @app.get("/flight-test")
