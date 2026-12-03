@@ -1,0 +1,207 @@
+# Phase 8: Accounts
+
+Goal: each student signs in and sees only their own study records.
+
+Plan 07 chose Supabase Auth with email magic links and one role,
+student. This plan keeps those choices and settles the rest before any
+code. Issue #58.
+
+## Decisions
+
+Each is the simplest option that works; alternatives are noted where
+they were close.
+
+1. **Supabase runs locally only, for now.** The Supabase CLI's local
+   stack (`supabase start`) in development and CI. A hosted project
+   waits for the hosting decision (plan 07, step 5); moving to it
+   changes environment variables only.
+2. **Two databases.** The app keeps its own pgvector database
+   (`compose.yaml`). The Supabase stack holds only the users
+   (`auth.users`). `user_id` columns are plain `uuid`s with no foreign
+   key to `auth.users`, since that table lives in the other database.
+   Moving the app into Supabase's Postgres is possible later but is not
+   needed for accounts.
+3. **Magic links only.** No passwords and no social sign-in. Locally,
+   every email goes to Mailpit, so any address works and none leaves
+   the machine.
+4. **Asymmetric token signing, the same locally and hosted.**
+   `supabase/config.toml` sets `[auth] signing_keys_path` to an ES256
+   key made by `supabase gen signing-key --algorithm ES256`. The key
+   file is git-ignored; development and CI generate their own. Without
+   it, the local stack falls back to the shared HS256 secret, which the
+   hosted platform no longer recommends.
+5. **The API checks tokens itself.** A FastAPI dependency,
+   `current_user`, reads `Authorization: Bearer <access token>`,
+   verifies it with PyJWT against the stack's JWKS
+   (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, via `PyJWKClient`),
+   with `algorithms=["ES256"]`, `audience="authenticated"` and the
+   issuer `<SUPABASE_URL>/auth/v1`. The user id is the `sub` claim. No
+   call to Supabase per request.
+6. **The browser sends the token.** The web app uses `@supabase/ssr`
+   (`createBrowserClient`, `createServerClient`). The shared `request`
+   helper adds the current access token to every API call. CORS allows
+   the `Authorization` header.
+7. **`proxy.ts` keeps sessions fresh and redirects.** Next.js 16 renamed
+   Middleware to Proxy. `src/proxy.ts` refreshes the Supabase session
+   cookie and sends signed-out visitors on protected pages to
+   `/sign-in?next=<page>`. Per the Next.js docs this is an optimistic
+   check only; the API's token check is the real one.
+8. **Existing local rows go to a placeholder owner.** The migration
+   gives existing student rows the nil uuid
+   (`00000000-0000-0000-0000-000000000000`), which no real user has, so
+   they become invisible rather than deleted. The owner can claim them
+   with one `UPDATE ... SET user_id = '<their id>'` per table, noted in
+   the README. Deleting them was simpler still but loses local history.
+9. **Another user's record is a 404, not a 403.** It doesn't confirm
+   that the record exists.
+
+## Sign-in flow
+
+1. `/sign-in`: an email field and a "Send sign-in link" button, which
+   calls `signInWithOtp({ email, options: { emailRedirectTo } })`. The
+   page then says to check email; locally, Mailpit at
+   `http://127.0.0.1:54324`.
+2. The link goes to `/auth/confirm?token_hash=...&type=email&next=...`,
+   a route handler that calls `verifyOtp({ type, token_hash })`, which
+   sets the session cookie, then redirects to `next` (default
+   `/dashboard`). A failure shows `/sign-in` with "That link has expired
+   or was already used. Send a new one."
+3. Signing in for the first time creates the account. No separate
+   sign-up.
+4. A "Sign out" button in the header of signed-in pages calls
+   `signOut()` and returns to `/`.
+5. The magic-link email template uses `{{ .TokenHash }}` so the link
+   reaches `/auth/confirm` (set in `supabase/templates/magic_link.html`
+   and `config.toml`).
+
+## Data ownership
+
+Migration 0013 adds `user_id uuid NOT NULL` to the five student-owned
+tables, filling existing rows with the nil uuid (decision 8):
+
+| Table | Change |
+|---|---|
+| `conversation` | `user_id`; index on it |
+| `attempt` | `user_id`; index on it (`attempt_item` follows its attempt) |
+| `exercise_session` | `user_id`; index on it (`stage_answer` follows its session) |
+| `flight_test_checklist` | `user_id`; primary key becomes `(user_id, objective_id)` |
+| `objective_mastery` | `user_id`; primary key becomes `(user_id, objective_id)` |
+
+Every query on these tables filters by `user_id`. Reads by id add
+`AND user_id = %s`, so another user's id finds nothing and returns 404.
+
+Shared content (`document`, `chunk`, `objective`, `question`, exercise
+YAML files) has no owner.
+
+## Public and protected
+
+| Route | Signed out | Signed in |
+|---|---|---|
+| `/`, `/about`, `/sources`, `/sign-in`, `/auth/confirm` | yes | yes |
+| `/learn`, `/practice`, `/practice/[id]`, `/results/[id]`, `/exercises`, `/exercises/[id]`, `/flight-test`, `/dashboard` | redirect to `/sign-in` | yes |
+
+API:
+- Public: `GET /health`, `GET /sources`.
+- Signed in: everything else, including the shared-content reads
+  (`/exams/{exam}`, `/exercises`), since only signed-in pages call them,
+  and `/retrieve` and `/chat`, which spend money on embeddings and
+  model calls.
+
+Missing, expired, badly signed or wrong-audience tokens get 401 with
+"Sign in again."
+
+## Tests
+
+API (pytest; tokens signed by a test ES256 key, with `PyJWKClient`
+replaced by that key through a dependency override, so no Supabase
+stack is needed):
+- Missing, expired, wrongly signed and wrong-audience tokens get 401 on
+  a protected route; `/health` and `/sources` don't need one (plan 07).
+- Requests without a valid session are rejected on `/chat` and
+  `/conversations/{id}` (plan 03).
+- User B gets 404 for user A's attempt, conversation and exercise
+  session (plan 04).
+- User B's progress, confidence and flight-test checklist are empty
+  after user A's quiz and marks (plan 06).
+- Migration 0013 on a database with existing rows: they get the nil
+  uuid.
+
+Web unit (Vitest):
+- `request` sends the access token in `Authorization`.
+- `/sign-in` shows the check-your-email message after sending.
+
+End-to-end (Playwright, real local Supabase stack, stub model):
+- Sign in through the UI: enter an email, read the newest message
+  from Mailpit's API (`GET /api/v1/messages`, then the message), open
+  its link, land on the dashboard (plan 07).
+- Signing in once per test run, saved with Playwright's `storageState`
+  and reused by the existing specs, so they keep working unchanged.
+- A signed-out visit to `/dashboard` lands on `/sign-in`, then back on
+  `/dashboard` after signing in (plan 07).
+- Two users: B can't see A's quiz result page (404 message) or A's
+  dashboard numbers.
+- Sign out returns to `/` and `/dashboard` then redirects.
+- axe clean on `/sign-in` in both themes.
+
+CI: the e2e job installs the Supabase CLI (`supabase/setup-cli`),
+generates the signing key, runs `supabase start` (excluding unused
+services such as Storage, Realtime, Studio and Edge Functions), and
+passes the URL and keys from `supabase status` to the API and web app.
+
+## Steps
+
+Each is one issue and leaves the app working.
+
+1. **Local Supabase and sign-in.** `supabase init`, the signing key,
+   config and email template; `/sign-in`, `/auth/confirm`, sign out;
+   `proxy.ts` session refresh, with no redirects yet. E2E: sign in via
+   Mailpit. CI starts the stack.
+2. **Protect pages and the API.** `current_user` on every non-public
+   route; the token in `request`; `proxy.ts` redirects. API 401 tests;
+   e2e `storageState` so the existing specs sign in once. No ownership
+   yet: every signed-in user still shares one set of records.
+3. **Ownership of attempts, end to end.** Migration 0013 for `attempt`
+   only; filtered queries; the two-user attempt tests (plan 04).
+4. **Ownership of the remaining tables.** `conversation`,
+   `exercise_session`, `flight_test_checklist`, `objective_mastery`;
+   the plan 03 and 06 tests; the two-user dashboard e2e.
+5. **Docs.** README setup (`supabase start`, Mailpit, claiming old
+   rows), plan 07's Accounts and Data access sections, and closing the
+   deferred-test notes in plans 03, 04 and 06.
+
+Step 3 adds `user_id` to `attempt` in its own migration (0013) and step
+4 to the rest (0014), so each step ships alone.
+
+## Out of scope
+
+- Instructor access, sharing and consent (needs its own plan).
+- Account deletion and data export.
+- Passwords, social sign-in and multi-factor authentication.
+- A hosted Supabase project and deployment (the hosting decision).
+- Row Level Security: the browser never talks to the app database
+  (plan 07), so the API's `user_id` filters are the access control.
+
+## Versions checked (2026-12-03)
+
+Against current documentation (Supabase guides and CLI source, PyJWT
+docs, the Next.js docs in `node_modules`) and the package registries:
+
+| Package | Version | Used for |
+|---|---|---|
+| Supabase CLI | 3.5.0 | Local stack; `[local_smtp]` (was `[inbucket]`), Mailpit on 54324; `sb_publishable_` and `sb_secret_` keys; `signing_keys_path` |
+| `@supabase/ssr` | 0.12.7 | `createBrowserClient`, `createServerClient` |
+| `@supabase/supabase-js` | 2.120.0 | `signInWithOtp`, `verifyOtp({ token_hash, type })`, `signOut` |
+| PyJWT | 2.15.1 | `PyJWKClient`, `jwt.decode` with ES256, audience and issuer |
+| Next.js | 16.4.6 | `proxy.ts` (formerly Middleware) |
+
+Step 1 confirms on the running stack that user tokens carry
+`alg: ES256` and the expected `iss` and `aud` before step 2 relies on
+them.
+
+## Done when
+
+- A student signs in with a magic link and signs out.
+- Signed-out visitors can open only the public pages and API routes.
+- No student can read or change another student's records, shown by
+  the two-user tests.
+- Every deferred accounts test from plans 03, 04, 06 and 07 passes.
