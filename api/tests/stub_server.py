@@ -1,12 +1,14 @@
-"""The API with a stub model, stub retrieval and a stub grader, for the web
-end-to-end tests: `uv run python tests/stub_server.py` (needs a migrated
-DATABASE_URL)."""
+"""The API with a stub model, stub retrieval, a stub grader and two fixed
+source documents, for the web end-to-end tests: `uv run python
+tests/stub_server.py` (needs a migrated DATABASE_URL)."""
 
 import re
 import time
+from datetime import date
 
 import uvicorn
 
+from waypoint_api import sources
 from waypoint_api.grading import CriterionMark, Grading
 from waypoint_api.llm import Reply
 from waypoint_api.main import (
@@ -45,6 +47,30 @@ PHAK = Passage(
     text="Alcohol impairs judgment and coordination.",
     score=0.5,
 )
+SOURCES = [
+    sources.Source(
+        id="cars",
+        title="Canadian Aviation Regulations",
+        publisher="Department of Justice Canada",
+        tp_number=None,
+        edition="Consolidated to 2026-06-17",
+        published="2026-06",
+        retrieved_on=date(2026, 11, 18),
+        jurisdiction="CA",
+        url="https://laws-lois.justice.gc.ca/eng/regulations/SOR-96-433/",
+    ),
+    sources.Source(
+        id="faa-phak",
+        title="Pilot's Handbook of Aeronautical Knowledge",
+        publisher="Federal Aviation Administration",
+        tp_number="FAA-H-8083-25C",
+        edition="FAA-H-8083-25C",
+        published="2023",
+        retrieved_on=date(2026, 11, 18),
+        jurisdiction="non-CA",
+        url="https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/phak",
+    ),
+]
 ANSWER = [
     "You must not fly within 12 hours ",
     "after drinking alcohol [CAR 602.03]. ",
@@ -78,6 +104,7 @@ def parse(model, effort, system, prompt, schema):
     )
 
 
+sources.load = lambda conn: SOURCES
 app.dependency_overrides[knowledge_search] = lambda: search
 app.dependency_overrides[model_stream] = lambda: stream
 app.dependency_overrides[model_complete] = lambda: complete

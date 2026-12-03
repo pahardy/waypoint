@@ -25,6 +25,9 @@ export default function Home() {
       <Link href="/dashboard" className="text-sky underline">
         Dashboard
       </Link>
+      <Link href="/sources" className="text-sky underline">
+        Sources
+      </Link>
       <Disclaimer />
     </main>
   );
