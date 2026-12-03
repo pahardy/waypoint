@@ -101,16 +101,66 @@ test("a grading failure keeps the answer so it can be submitted again", async ()
   expect((box as HTMLTextAreaElement).value).toBe("Turn back.");
 });
 
-test("each exercise is listed under its own name", async () => {
-  respond({
-    status: 200,
-    body: [
-      { id: "fuel-reserve", kind: "scenario", exam: "PPAER", prompt: "A flight." },
-      { id: "radio-failure", kind: "scenario", exam: "PPAER", prompt: "A flight." },
-    ],
-  });
+function exercise(id: string, kind: "oral" | "scenario", exam: string) {
+  return { id, kind, exam, prompt: "A flight." };
+}
+
+const EXERCISES = [
+  exercise("radio-failure", "scenario", "PPAER"),
+  exercise("circuit-joining", "oral", "FLIGHT_TEST"),
+  exercise("fuel-reserve", "scenario", "PPAER"),
+  exercise("pitot-blockage", "oral", "PPAER"),
+  exercise("airspace-classes", "oral", "PSTAR"),
+  exercise("altimeter-setting", "oral", "PPAER"),
+];
+
+function headings(level: number, within: HTMLElement) {
+  return within
+    .querySelectorAll(`h${level}`)
+    .values()
+    .map((h) => h.textContent)
+    .toArray();
+}
+
+test("exercises are grouped by exam in pathway order, oral questions first", async () => {
+  respond({ status: 200, body: EXERCISES });
   render(<ExerciseMenu />);
-  expect(await screen.findByRole("heading", { name: "Fuel reserve" })).toBeDefined();
-  expect(screen.getByRole("heading", { name: "Radio failure" })).toBeDefined();
-  expect(screen.getAllByText("Scenario, PPAER")).toHaveLength(2);
+  await screen.findByRole("heading", { name: "Fuel reserve" });
+  expect(headings(2, document.body)).toEqual([
+    "PSTAR (Student Pilot Permit)",
+    "PPAER (PPL written exam)",
+    "PPL flight test",
+  ]);
+
+  const ppaer = screen.getByRole("region", { name: "PPAER (PPL written exam)" });
+  expect(headings(3, ppaer)).toEqual([
+    "Altimeter setting",
+    "Pitot blockage",
+    "Fuel reserve",
+    "Radio failure",
+  ]);
+  expect(ppaer.textContent).toContain("4 exercises");
+  expect(screen.getAllByText("Oral question")).toHaveLength(4);
+  expect(screen.getAllByText("Scenario")).toHaveLength(2);
+
+  const pstar = screen.getByRole("region", { name: "PSTAR (Student Pilot Permit)" });
+  expect(pstar.textContent).toContain("1 exercise");
+  expect(headings(3, pstar)).toEqual(["Airspace classes"]);
+});
+
+test("the jump links point at the exam sections", async () => {
+  respond({ status: 200, body: EXERCISES });
+  render(<ExerciseMenu />);
+  const nav = await screen.findByRole("navigation", { name: "Exams" });
+  const links = nav.querySelectorAll("a").values().toArray();
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "#exam-PSTAR",
+    "#exam-PPAER",
+    "#exam-FLIGHT_TEST",
+  ]);
+  for (const a of links) {
+    const target = document.querySelector(a.getAttribute("href")!);
+    expect(target?.getAttribute("aria-labelledby")).toBe(`${a.getAttribute("href")!.slice(1)}-heading`);
+    expect(target?.querySelector("h2")?.textContent).toBe(a.textContent);
+  }
 });
