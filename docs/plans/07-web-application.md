@@ -35,6 +35,7 @@ document holds the shared structure. Look and feel follow
 
 - Supabase Auth with email magic links. No passwords to manage.
 - One role: student. Instructor access (from the spec) is deferred.
+- Design and build steps: `docs/plans/08-accounts.md`.
 
 ## Data access
 
