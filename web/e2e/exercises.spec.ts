@@ -41,3 +41,31 @@ test("completing the scenario shows rubric feedback and survives a reload", asyn
   );
   expect(serious).toEqual([]);
 });
+
+for (const colorScheme of ["dark", "light"] as const) {
+  test(`exercises are grouped into three exam sections (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/exercises");
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "PSTAR (Student Pilot Permit)",
+      "PPAER (PPL written exam)",
+      "PPL flight test",
+    ]);
+    for (const exam of ["PSTAR (Student Pilot Permit)", "PPAER (PPL written exam)", "PPL flight test"]) {
+      const section = page.getByRole("region", { name: exam, exact: true });
+      await expect(section.getByText("8 exercises")).toBeVisible();
+      await expect(section.getByRole("heading", { level: 3 })).toHaveCount(8);
+    }
+
+    await page.getByRole("navigation", { name: "Exams" }).getByRole("link", { name: "PPL flight test" }).click();
+    await expect(page).toHaveURL(/#exam-FLIGHT_TEST$/);
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const serious = results.violations.filter((v) =>
+      ["serious", "critical"].includes(v.impact ?? ""),
+    );
+    expect(serious).toEqual([]);
+  });
+}
