@@ -96,6 +96,18 @@ companion):
   database has no documents, so the stub server returns two fixed ones
   (CARs and the FAA PHAK) in place of the query.
 
+`/about`, issue #56:
+- A static page with four sections: what Waypoint is, limitations,
+  built with Claude, and the sources policy, which links to `/sources`.
+  Linked from the home page. No API change.
+- Worded to match the app, not the issue text: PSTAR questions are
+  TC's own (TP 11919, OFFICIAL); only PPAER questions and the exercises
+  are Waypoint-written. It also says no flight instructor has reviewed
+  them yet (the plan 04 and 05 review gates were skipped).
+- Tests: 6 end-to-end on desktop and phone (home page to /about to
+  /sources; the four headings; axe clean in both themes). No unit test:
+  the page has no logic.
+
 ## Tests
 
 Component (CI, Vitest and React Testing Library):
