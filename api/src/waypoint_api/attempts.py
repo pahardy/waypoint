@@ -165,11 +165,13 @@ ITEMS = """
            d.edition, d.jurisdiction, c.section_ref, c.heading_path, c.page,
            c.subject AS chunk_subject, c.text, m.self_confidence AS confidence
     FROM attempt_item i
+    JOIN attempt a ON a.id = i.attempt_id
     JOIN question q ON q.id = i.question_id
     JOIN objective o ON o.id = q.objective_id
     LEFT JOIN chunk c ON c.id = q.source_chunk_id
     LEFT JOIN document d ON d.id = c.document_id
-    LEFT JOIN objective_mastery m ON m.objective_id = q.objective_id
+    LEFT JOIN objective_mastery m
+        ON m.objective_id = q.objective_id AND m.user_id = a.user_id
     WHERE i.attempt_id = %s ORDER BY i.position
 """
 ATTEMPT = """
@@ -259,7 +261,7 @@ def submit(
         " outcome = %s WHERE id = %s",
         (now, correct, outcome == "pass", outcome, attempt_id),
     )
-    progress.record(conn, items, now)
+    progress.record(conn, items, now, user_id)
     conn.commit()
 
 

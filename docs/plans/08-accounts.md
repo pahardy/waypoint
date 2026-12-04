@@ -244,6 +244,28 @@ Step 3 (ownership of attempts), issue #64:
   saved session (`STUDENT_B`) opens student A's results URL.
 - Until step 4, submitting still adds to the shared `objective_mastery`.
 
+Step 4 (ownership of the remaining tables), issue #66:
+- Migration 0014 adds `user_id` to `conversation` and `exercise_session`
+  (indexed) and to `flight_test_checklist` and `objective_mastery`
+  (primary key `(user_id, objective_id)`); existing rows get the nil uuid.
+- Every query on those tables takes the student's id. Shared content
+  joins student rows with the filter in the `ON` clause, so items the
+  student hasn't touched still appear. `attempts.ITEMS` matches
+  `objective_mastery` on the attempt's own `user_id`.
+- `/chat` checks a `conversation_id` in a dependency, `own_conversation`:
+  raising inside the streaming endpoint returned 200 with an empty body
+  (FastAPI 0.164, reproduced), while a dependency runs before streaming
+  starts. An unknown `conversation_id` is now a 404 too; before, `/chat`
+  created a conversation with that id.
+- Tests: API 7 (B gets 404 for A's conversation on read and `/chat`, and
+  for A's session on read and answer; B's progress and checklist start
+  empty and B can't rate A's objective; results show their own student's
+  confidence; nil owners after 0014). Each fails with its filter removed;
+  the results test first passed without its filter (the confidence shown
+  depended on row order), so it also checks the review isn't doubled.
+  End-to-end: B's dashboard shows the empty state after A's quiz, and
+  fails with the progress filter removed.
+
 ## Out of scope
 
 - Instructor access, sharing and consent (needs its own plan).

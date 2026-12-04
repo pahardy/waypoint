@@ -126,3 +126,14 @@ def test_a_long_note_is_refused(client):
 
 def test_a_pstar_objective_is_not_a_flight_test_item(client):
     assert save(client, "pstar.regulations.014", True, "").status_code == 404
+
+
+def test_another_student_has_their_own_checklist(client):
+    save(client, "flight-test.ex22a", True, "Best glide for our C172?")
+    app.dependency_overrides[current_user] = lambda: UUID(int=2)
+    other = item(client, "flight-test.ex22a")
+    assert (other["reviewed"], other["note"]) == (False, "")
+    save(client, "flight-test.ex22a", False, "Mine")
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
+    mine = item(client, "flight-test.ex22a")
+    assert (mine["reviewed"], mine["note"]) == (True, "Best glide for our C172?")

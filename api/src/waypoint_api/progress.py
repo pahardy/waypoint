@@ -3,6 +3,7 @@
 from collections import Counter
 from datetime import datetime
 from typing import Literal, NamedTuple
+from uuid import UUID
 
 import psycopg
 from pydantic import BaseModel
@@ -10,9 +11,9 @@ from pydantic import BaseModel
 from waypoint_api import exams
 
 UPSERT = """
-    INSERT INTO objective_mastery (objective_id, correct, seen, last_seen_at)
-    VALUES (%s, %s, %s, %s)
-    ON CONFLICT (objective_id) DO UPDATE SET
+    INSERT INTO objective_mastery (user_id, objective_id, correct, seen, last_seen_at)
+    VALUES (%s, %s, %s, %s, %s)
+    ON CONFLICT (user_id, objective_id) DO UPDATE SET
         correct = objective_mastery.correct + EXCLUDED.correct,
         seen = objective_mastery.seen + EXCLUDED.seen,
         last_seen_at = EXCLUDED.last_seen_at
@@ -25,13 +26,15 @@ def mastery(correct: int, seen: int) -> float | None:
     return correct / seen if seen else None
 
 
-def record(conn: psycopg.Connection, items: list[NamedTuple], now: datetime) -> None:
-    """Add a submitted attempt's items to each objective's counts. An
-    unanswered item counts as seen and wrong. Does not commit."""
+def record(
+    conn: psycopg.Connection, items: list[NamedTuple], now: datetime, user_id: UUID
+) -> None:
+    """Add a submitted attempt's items to the student's counts per objective.
+    An unanswered item counts as seen and wrong. Does not commit."""
     seen = Counter(i.objective_id for i in items)
     correct = Counter(i.objective_id for i in items if i.chosen_index == i.answer_index)
     conn.cursor().executemany(
-        UPSERT, [(o, correct[o], n, now) for o, n in sorted(seen.items())]
+        UPSERT, [(user_id, o, correct[o], n, now) for o, n in sorted(seen.items())]
     )
 
 
@@ -43,7 +46,8 @@ MAX_RECOMMENDATIONS = 5
 OBJECTIVES = """
     SELECT o.id, o.subject, o.text, coalesce(m.correct, 0), coalesce(m.seen, 0),
            m.self_confidence
-    FROM objective o LEFT JOIN objective_mastery m ON m.objective_id = o.id
+    FROM objective o
+    LEFT JOIN objective_mastery m ON m.objective_id = o.id AND m.user_id = %s
     WHERE o.exam = %s ORDER BY o.id
 """
 
@@ -152,21 +156,26 @@ def recommend(weak_objectives: list[WeakObjective]) -> list[WeakObjective]:
 
 
 def rate(
-    conn: psycopg.Connection, objective_id: str, confidence: Confidence | None
+    conn: psycopg.Connection,
+    objective_id: str,
+    confidence: Confidence | None,
+    user_id: UUID,
 ) -> bool:
-    """Set or clear an answered objective's confidence rating. False if the
-    objective has not been answered."""
+    """Set or clear the student's confidence in an objective they answered.
+    False if they have not answered it."""
     updated = conn.execute(
-        "UPDATE objective_mastery SET self_confidence = %s WHERE objective_id = %s",
-        (confidence, objective_id),
+        "UPDATE objective_mastery SET self_confidence = %s"
+        " WHERE user_id = %s AND objective_id = %s",
+        (confidence, user_id, objective_id),
     ).rowcount
     conn.commit()
     return updated == 1
 
 
-def load(conn: psycopg.Connection, exam: str) -> Progress:
-    """The exam's progress from `objective_mastery`."""
-    objectives = [ObjectiveCounts(*r) for r in conn.execute(OBJECTIVES, (exam,))]
+def load(conn: psycopg.Connection, exam: str, user_id: UUID) -> Progress:
+    """The student's progress on the exam from `objective_mastery`."""
+    rows = conn.execute(OBJECTIVES, (user_id, exam))
+    objectives = [ObjectiveCounts(*r) for r in rows]
     pass_percent = exams.RULES[exam].pass_percent
     found = weak(objectives, pass_percent)
     return Progress(

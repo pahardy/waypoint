@@ -149,23 +149,28 @@ def revealed(exercise: Exercise | Scenario, index: int) -> list[str]:
     return ScenarioState(exercise, min(index, len(exercise.stages) - 1)).revealed()
 
 
-def start(conn: psycopg.Connection, exercise_id: str, now: datetime) -> UUID:
-    """Start a session on an exercise. Raises FileNotFoundError if there is
-    no such exercise."""
+def start(
+    conn: psycopg.Connection, exercise_id: str, now: datetime, user_id: UUID
+) -> UUID:
+    """Start the student's session on an exercise. Raises FileNotFoundError
+    if there is no such exercise."""
     load_any(exercise_id)
     row = conn.execute(
-        "INSERT INTO exercise_session (exercise_id, started_at) VALUES (%s, %s) "
-        "RETURNING id",
-        (exercise_id, now),
+        "INSERT INTO exercise_session (user_id, exercise_id, started_at)"
+        " VALUES (%s, %s, %s) RETURNING id",
+        (user_id, exercise_id, now),
     ).fetchone()
     return row[0]
 
 
-def load(conn: psycopg.Connection, session_id: UUID) -> SessionState | None:
-    """A session's state, or None if there is no such session."""
+def load(
+    conn: psycopg.Connection, session_id: UUID, user_id: UUID
+) -> SessionState | None:
+    """The student's session state, or None if they have no such session."""
     row = conn.execute(
-        "SELECT exercise_id, stage_index FROM exercise_session WHERE id = %s",
-        (session_id,),
+        "SELECT exercise_id, stage_index FROM exercise_session"
+        " WHERE id = %s AND user_id = %s",
+        (session_id, user_id),
     ).fetchone()
     if row is None:
         return None
@@ -224,13 +229,15 @@ def answer(
     passages: list[Passage],
     parse: llm.Parse,
     now: datetime,
+    user_id: UUID,
 ) -> None:
     """Grade the current stage's answer, store it and advance. Raises
     SessionError if the session is finished. Grading errors propagate before
     anything is stored."""
     exercise_id, index = conn.execute(
-        "SELECT exercise_id, stage_index FROM exercise_session WHERE id = %s",
-        (session_id,),
+        "SELECT exercise_id, stage_index FROM exercise_session"
+        " WHERE id = %s AND user_id = %s",
+        (session_id, user_id),
     ).fetchone()
     exercise = load_any(exercise_id)
     count = stage_count(exercise)
