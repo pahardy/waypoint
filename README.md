@@ -111,6 +111,16 @@ Sign-in emails never leave your machine: open Mailpit at
 http://127.0.0.1:54324 to follow the link. `supabase status` prints the
 URL and publishable key for `web/.env.local`.
 
+Quiz and mock-exam attempts made before accounts belong to no one (the
+nil uuid). To claim them, find your user id (`sub` in your access token,
+or the `auth.users` table in the Supabase database) and run, in the app
+database:
+
+```
+UPDATE attempt SET user_id = '<your id>'
+WHERE user_id = '00000000-0000-0000-0000-000000000000';
+```
+
 In one terminal:
 
 ```

@@ -487,3 +487,47 @@ def test_the_web_app_may_send_a_rating(client):
         },
     )
     assert preflight.status_code == 200
+
+
+# Ownership
+
+STUDENT_A = UUID(int=1)
+STUDENT_B = UUID(int=2)
+
+
+def signed_in_as(student):
+    app.dependency_overrides[current_user] = lambda: student
+
+
+def test_an_attempt_is_saved_with_its_student(client, db_url):
+    attempt = start(client, "quiz")
+    with psycopg.connect(db_url) as conn:
+        (owner,) = conn.execute(
+            "SELECT user_id FROM attempt WHERE id = %s", (attempt["id"],)
+        ).fetchone()
+    assert owner == STUDENT_A
+
+
+def test_another_students_attempt_is_not_found(client):
+    attempt = start(client, "quiz")
+    path = f"/attempts/{attempt['id']}"
+    signed_in_as(STUDENT_B)
+    responses = [
+        client.get(path),
+        answer(client, attempt, 0, 0),
+        client.post(f"{path}/submit"),
+        client.get(f"{path}/results"),
+    ]
+    assert [r.status_code for r in responses] == [404] * 4
+    assert {r.json()["detail"] for r in responses} == {"No attempt with this id."}
+
+
+def test_another_student_changes_nothing(client):
+    attempt = start(client, "quiz")
+    signed_in_as(STUDENT_B)
+    answer(client, attempt, 0, 0)
+    client.post(f"/attempts/{attempt['id']}/submit")
+    signed_in_as(STUDENT_A)
+    mine = client.get(f"/attempts/{attempt['id']}").json()
+    assert mine["submitted_at"] is None
+    assert mine["questions"][0]["chosen_index"] is None
