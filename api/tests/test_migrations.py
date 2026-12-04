@@ -69,3 +69,19 @@ def test_objective_mastery_is_backfilled_from_submitted_attempts(
             "SELECT objective_id, correct, seen FROM objective_mastery"
         ).fetchall()
     assert rows == [("pstar.regulations.014", 1, 2)]
+
+
+def test_existing_attempts_get_the_nil_owner(empty_database, tmp_path):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path.name < "0013":
+            (tmp_path / path.name).write_text(path.read_text())
+    apply_migrations(empty_database, tmp_path)
+    with psycopg.connect(empty_database) as conn:
+        conn.execute(
+            "INSERT INTO attempt (kind, exam, started_at, total)"
+            " VALUES ('quiz', 'PSTAR', '2026-11-24T11:00Z', 10)"
+        )
+    apply_migrations(empty_database)
+    with psycopg.connect(empty_database) as conn:
+        owners = conn.execute("SELECT user_id::text FROM attempt").fetchall()
+    assert owners == [("00000000-0000-0000-0000-000000000000",)]

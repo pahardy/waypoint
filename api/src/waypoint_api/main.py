@@ -319,24 +319,26 @@ def start_attempt(
     conn: Annotated[psycopg.Connection, Depends(database)],
     now: Annotated[datetime, Depends(clock)],
     rng: Annotated[random.Random, Depends(question_rng)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> attempts.Attempt:
     """Choose the questions and start the attempt. No answers are sent."""
     try:
         attempt_id = attempts.start(
-            conn, request.exam, request.kind, request.objective_id, now, rng
+            conn, request.exam, request.kind, request.objective_id, now, rng, user_id
         )
     except attempts.AttemptError as error:
         raise HTTPException(422, str(error))
-    return attempts.load(conn, attempt_id)
+    return attempts.load(conn, attempt_id, user_id)
 
 
 @protected.get("/attempts/{attempt_id}")
 def read_attempt(
     attempt_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> attempts.Attempt:
     """An attempt with its questions and the choices made so far."""
-    attempt = attempts.load(conn, attempt_id)
+    attempt = attempts.load(conn, attempt_id, user_id)
     if attempt is None:
         raise HTTPException(404, "No attempt with this id.")
     return attempt
@@ -348,12 +350,15 @@ def answer_question(
     request: AnswerRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
     now: Annotated[datetime, Depends(clock)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> None:
     """Record a choice. Refused (409) after submission or the time limit."""
-    if attempts.attempt_row(conn, attempt_id) is None:
+    if attempts.attempt_row(conn, attempt_id, user_id) is None:
         raise HTTPException(404, "No attempt with this id.")
     try:
-        attempts.answer(conn, attempt_id, request.position, request.chosen_index, now)
+        attempts.answer(
+            conn, attempt_id, request.position, request.chosen_index, now, user_id
+        )
     except attempts.AttemptError as error:
         raise HTTPException(409, str(error))
 
@@ -363,23 +368,25 @@ def submit_attempt(
     attempt_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
     now: Annotated[datetime, Depends(clock)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> attempts.Results:
     """Score the attempt and return its results."""
-    if attempts.attempt_row(conn, attempt_id) is None:
+    if attempts.attempt_row(conn, attempt_id, user_id) is None:
         raise HTTPException(404, "No attempt with this id.")
-    attempts.submit(conn, attempt_id, now)
-    return attempts.results(conn, attempt_id)
+    attempts.submit(conn, attempt_id, now, user_id)
+    return attempts.results(conn, attempt_id, user_id)
 
 
 @protected.get("/attempts/{attempt_id}/results")
 def read_results(
     attempt_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> attempts.Results:
     """A submitted attempt's results. 409 while it is still in progress."""
-    if attempts.attempt_row(conn, attempt_id) is None:
+    if attempts.attempt_row(conn, attempt_id, user_id) is None:
         raise HTTPException(404, "No attempt with this id.")
-    result = attempts.results(conn, attempt_id)
+    result = attempts.results(conn, attempt_id, user_id)
     if result is None:
         raise HTTPException(409, "This attempt has not been submitted.")
     return result

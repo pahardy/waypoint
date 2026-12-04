@@ -122,8 +122,9 @@ def start(
     objective_id: str | None,
     now: datetime,
     rng: random.Random,
+    user_id: UUID,
 ) -> UUID:
-    """Choose the questions and record a new attempt."""
+    """Choose the questions and record a new attempt for the student."""
     rules = exams.RULES[exam]
     if kind == "mock" and not rules.mock_available:
         raise AttemptError(f"There is no {exam} mock exam yet.")
@@ -142,9 +143,9 @@ def start(
     if not chosen:
         raise AttemptError("No reviewed questions for this topic.")
     attempt_id = conn.execute(
-        "INSERT INTO attempt (kind, exam, started_at, time_limit_s, total)"
-        " VALUES (%s, %s, %s, %s, %s) RETURNING id",
-        (kind, exam, now, time_limit, len(chosen)),
+        "INSERT INTO attempt (user_id, kind, exam, started_at, time_limit_s, total)"
+        " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+        (user_id, kind, exam, now, time_limit, len(chosen)),
     ).fetchone()[0]
     with conn.cursor() as cur:
         cur.executemany(
@@ -174,14 +175,16 @@ ITEMS = """
 ATTEMPT = """
     SELECT id, kind, exam, started_at, time_limit_s, submitted_at, correct, total,
            passed, outcome
-    FROM attempt WHERE id = %s
+    FROM attempt WHERE id = %s AND user_id = %s
 """
 
 
-def attempt_row(conn: psycopg.Connection, attempt_id: UUID) -> NamedTuple | None:
-    """The attempt's own columns, or None if there is none with this id."""
+def attempt_row(
+    conn: psycopg.Connection, attempt_id: UUID, user_id: UUID
+) -> NamedTuple | None:
+    """The attempt's own columns, or None if the student has none with this id."""
     cur = conn.cursor(row_factory=namedtuple_row)
-    return cur.execute(ATTEMPT, (attempt_id,)).fetchone()
+    return cur.execute(ATTEMPT, (attempt_id, user_id)).fetchone()
 
 
 def item_rows(conn: psycopg.Connection, attempt_id: UUID) -> list[NamedTuple]:
@@ -190,9 +193,9 @@ def item_rows(conn: psycopg.Connection, attempt_id: UUID) -> list[NamedTuple]:
     return cur.execute(ITEMS, (attempt_id,)).fetchall()
 
 
-def load(conn: psycopg.Connection, attempt_id: UUID) -> Attempt | None:
-    """The attempt with its questions, without answers."""
-    row = attempt_row(conn, attempt_id)
+def load(conn: psycopg.Connection, attempt_id: UUID, user_id: UUID) -> Attempt | None:
+    """The student's attempt with its questions, without answers."""
+    row = attempt_row(conn, attempt_id, user_id)
     if row is None:
         return None
     fields = AttemptQuestion.model_fields
@@ -216,9 +219,10 @@ def answer(
     position: int,
     chosen_index: int,
     now: datetime,
+    user_id: UUID,
 ) -> None:
     """Record a choice, unless the attempt is submitted or out of time."""
-    row = attempt_row(conn, attempt_id)
+    row = attempt_row(conn, attempt_id, user_id)
     if row.submitted_at is not None:
         raise AttemptError("This attempt has been submitted.")
     if not exams.accepts_answer(row.started_at, row.time_limit_s, now):
@@ -235,9 +239,11 @@ def answer(
     conn.commit()
 
 
-def submit(conn: psycopg.Connection, attempt_id: UUID, now: datetime) -> None:
+def submit(
+    conn: psycopg.Connection, attempt_id: UUID, now: datetime, user_id: UUID
+) -> None:
     """Score the attempt and mark it submitted. Submitting twice is a no-op."""
-    row = attempt_row(conn, attempt_id)
+    row = attempt_row(conn, attempt_id, user_id)
     if row.submitted_at is not None:
         return
     rules = exams.RULES[row.exam]
@@ -312,9 +318,11 @@ def subject_scores(
     return scores
 
 
-def results(conn: psycopg.Connection, attempt_id: UUID) -> Results | None:
+def results(
+    conn: psycopg.Connection, attempt_id: UUID, user_id: UUID
+) -> Results | None:
     """The submitted attempt's results, or None if it is not submitted."""
-    row = attempt_row(conn, attempt_id)
+    row = attempt_row(conn, attempt_id, user_id)
     if row is None or row.submitted_at is None:
         return None
     items = item_rows(conn, attempt_id)

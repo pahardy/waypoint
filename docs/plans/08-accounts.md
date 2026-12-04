@@ -229,6 +229,21 @@ Step 2 (protect pages and the API), issue #62:
   them the browser client throws before any `fetch`, which failed 25
   existing unit tests.
 
+Step 3 (ownership of attempts), issue #64:
+- Migration 0013 adds `attempt.user_id` (existing rows get the nil uuid;
+  the default is then dropped) with `attempt_user_idx`.
+- `attempts.attempt_row` filters by `id AND user_id`, and `start`,
+  `load`, `answer`, `submit` and `results` take the student's id, so
+  another student's attempt is a 404 on every attempt route.
+- Difference from the issue: the results page replaced every error with
+  "These results could not be loaded." It now shows the API's message,
+  like the other pages, so student B sees "No attempt with this id."
+- Tests: API 4 (owner saved, B gets 404 on read, answer, submit and
+  results, B changes nothing; nil owner after 0013). Checked that the
+  ownership tests fail with the filter removed. End-to-end: a second
+  saved session (`STUDENT_B`) opens student A's results URL.
+- Until step 4, submitting still adds to the shared `objective_mastery`.
+
 ## Out of scope
 
 - Instructor access, sharing and consent (needs its own plan).

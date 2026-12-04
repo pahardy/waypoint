@@ -120,7 +120,7 @@ export default function ResultsView({ attemptId }: { attemptId: string }) {
   useEffect(() => {
     getResults(attemptId)
       .then(setResults)
-      .catch(() => setError("These results could not be loaded."));
+      .catch((e: Error) => setError(e.message));
   }, [attemptId]);
 
   if (error) return <p role="alert" className="text-fail">{error}</p>;
