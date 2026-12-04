@@ -172,3 +172,19 @@ def test_an_unknown_exercise_or_session_is_not_found(client):
 def test_an_exercise_id_cannot_name_another_path(client):
     response = client.post("/sessions", json={"exercise_id": "../secrets"})
     assert response.status_code == 422
+
+
+# Ownership
+
+
+def test_another_students_session_is_not_found(client):
+    session = start(client, "static-port")
+    app.dependency_overrides[current_user] = lambda: UUID(int=2)
+    responses = [
+        client.get(f"/sessions/{session['id']}"),
+        answer(client, session, "The airspeed indicator reads wrong."),
+    ]
+    assert [r.status_code for r in responses] == [404, 404]
+    assert {r.json()["detail"] for r in responses} == {"No session with this id."}
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
+    assert reload(client, session)["graded"] == []

@@ -531,3 +531,28 @@ def test_another_student_changes_nothing(client):
     mine = client.get(f"/attempts/{attempt['id']}").json()
     assert mine["submitted_at"] is None
     assert mine["questions"][0]["chosen_index"] is None
+
+
+def test_another_student_starts_with_empty_progress(client):
+    attempt = start(client, "quiz", "pstar.regulations.014")
+    client.post(f"/attempts/{attempt['id']}/submit")
+    rate(client, "pstar.regulations.014", "low")
+    signed_in_as(STUDENT_B)
+    progress = client.get("/progress/PSTAR").json()
+    assert all(s["seen"] == 0 for s in progress["subjects"])
+    assert progress["weak"] == []
+    assert rate(client, "pstar.regulations.014", "high").status_code == 404
+
+
+def test_results_show_their_own_students_confidence(client):
+    attempt = start(client, "quiz", "pstar.regulations.014")
+    client.post(f"/attempts/{attempt['id']}/submit")
+    rate(client, "pstar.regulations.014", "low")
+    signed_in_as(STUDENT_B)
+    other = start(client, "quiz", "pstar.regulations.014")
+    client.post(f"/attempts/{other['id']}/submit")
+    rate(client, "pstar.regulations.014", "high")
+    signed_in_as(STUDENT_A)
+    results = client.get(f"/attempts/{attempt['id']}/results").json()
+    assert len(results["review"]) == len(attempt["questions"])
+    assert results["topics"][0]["confidence"] == "low"

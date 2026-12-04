@@ -36,28 +36,31 @@ def save(
     conversation_id: UUID | None,
     level: Level,
     messages: list[SavedMessage],
+    user_id: UUID,
 ) -> UUID:
-    """Store the conversation, replacing an earlier save with the same id,
-    and return its id."""
+    """Store the student's conversation, replacing their earlier save with
+    the same id, and return its id."""
     row = conn.execute(
         """
-        INSERT INTO conversation (id, level, messages)
-        VALUES (coalesce(%s, gen_random_uuid()), %s, %s)
+        INSERT INTO conversation (id, user_id, level, messages)
+        VALUES (coalesce(%s, gen_random_uuid()), %s, %s, %s)
         ON CONFLICT (id) DO UPDATE
         SET level = EXCLUDED.level, messages = EXCLUDED.messages, updated_at = now()
         RETURNING id
         """,
-        (conversation_id, level, Jsonb([m.model_dump() for m in messages])),
+        (conversation_id, user_id, level, Jsonb([m.model_dump() for m in messages])),
     ).fetchone()
     conn.commit()
     return row[0]
 
 
-def load(conn: psycopg.Connection, conversation_id: UUID) -> Conversation | None:
-    """The saved conversation, or None if there is none with this id."""
+def load(
+    conn: psycopg.Connection, conversation_id: UUID, user_id: UUID
+) -> Conversation | None:
+    """The student's saved conversation, or None if they have none with this id."""
     row = conn.execute(
         "SELECT id, level, messages, created_at, updated_at"
-        " FROM conversation WHERE id = %s",
-        (conversation_id,),
+        " FROM conversation WHERE id = %s AND user_id = %s",
+        (conversation_id, user_id),
     ).fetchone()
     return Conversation(**dict(zip(Conversation.model_fields, row))) if row else None

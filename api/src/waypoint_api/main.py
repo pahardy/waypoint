@@ -162,10 +162,21 @@ def retrieve_passages(
     return RetrieveResponse(results=retrieve(conn, request, embed(request.question)))
 
 
-@protected.post("/chat")
+def own_conversation(
+    request: ChatRequest,
+    conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
+) -> None:
+    """404 before streaming if the conversation to continue isn't the student's."""
+    if request.conversation_id and load(conn, request.conversation_id, user_id) is None:
+        raise HTTPException(404, "No conversation with this id.")
+
+
+@protected.post("/chat", dependencies=[Depends(own_conversation)])
 def chat(
     request: ChatRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
     search: Annotated[Search, Depends(knowledge_search)],
     stream: Annotated[llm.Stream, Depends(model_stream)],
     complete: Annotated[llm.Complete, Depends(model_complete)],
@@ -191,7 +202,9 @@ def chat(
     )
     saved = [SavedMessage(**turn) for turn in conversation] + [reply]
     yield Done(
-        conversation_id=save(conn, request.conversation_id, request.level, saved),
+        conversation_id=save(
+            conn, request.conversation_id, request.level, saved, user_id
+        ),
         found=answer.found,
         citations=[cite(p) for p in answer.citations],
         unknown_references=answer.unknown_references,
@@ -202,9 +215,10 @@ def chat(
 def read_conversation(
     conversation_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> Conversation:
-    """A saved conversation."""
-    conversation = load(conn, conversation_id)
+    """One of the student's saved conversations."""
+    conversation = load(conn, conversation_id, user_id)
     if conversation is None:
         raise HTTPException(404, "No conversation with this id.")
     return conversation
@@ -263,9 +277,10 @@ def exam_info(
 def read_progress(
     exam: Literal["PSTAR", "PPAER"],
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> progress.Progress:
     """Answers so far per subject, and the weak objectives with reasons."""
-    return progress.load(conn, exam)
+    return progress.load(conn, exam, user_id)
 
 
 class ConfidenceRequest(BaseModel):
@@ -279,9 +294,10 @@ def rate_confidence(
     objective_id: str,
     body: ConfidenceRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> None:
     """Set or clear the student's confidence in an answered objective."""
-    if not progress.rate(conn, objective_id, body.confidence):
+    if not progress.rate(conn, objective_id, body.confidence, user_id):
         raise HTTPException(404, "Answer a question on this objective first.")
 
 
@@ -296,9 +312,10 @@ def list_sources(
 @protected.get("/flight-test")
 def read_flight_test(
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> list[flight_test.ChecklistItem]:
     """The TP 13723 items in guide order, with the student's checklist."""
-    return flight_test.load(conn)
+    return flight_test.load(conn, user_id)
 
 
 @protected.put("/flight-test/{objective_id}", status_code=204)
@@ -307,9 +324,10 @@ def save_flight_test_item(
     entry: flight_test.ChecklistEntry,
     conn: Annotated[psycopg.Connection, Depends(database)],
     now: Annotated[datetime, Depends(clock)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> None:
     """Save the student's reviewed mark and note for one item."""
-    if not flight_test.save(conn, objective_id, entry, now):
+    if not flight_test.save(conn, objective_id, entry, now, user_id):
         raise HTTPException(404, "Not a flight-test item.")
 
 
@@ -415,22 +433,24 @@ def start_session(
     request: StartSessionRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
     now: Annotated[datetime, Depends(clock)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> sessions.SessionState:
     """Start an exercise session at its first stage."""
     try:
-        session_id = sessions.start(conn, request.exercise_id, now)
+        session_id = sessions.start(conn, request.exercise_id, now, user_id)
     except FileNotFoundError:
         raise HTTPException(404, "No exercise with this id.")
-    return sessions.load(conn, session_id)
+    return sessions.load(conn, session_id, user_id)
 
 
 @protected.get("/sessions/{session_id}")
 def read_session(
     session_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> sessions.SessionState:
     """A session's revealed facts, current stage and graded stages."""
-    state = sessions.load(conn, session_id)
+    state = sessions.load(conn, session_id, user_id)
     if state is None:
         raise HTTPException(404, "No session with this id.")
     return state
@@ -447,16 +467,23 @@ def answer_stage(
         Depends(exercise_passages),
     ],
     parse: Annotated[llm.Parse, Depends(model_parse)],
+    user_id: Annotated[UUID, Depends(current_user)],
 ) -> sessions.SessionState:
     """Grade the current stage and advance. 409 once the session is
     finished; 502 if grading fails, with nothing stored."""
-    state = sessions.load(conn, session_id)
+    state = sessions.load(conn, session_id, user_id)
     if state is None:
         raise HTTPException(404, "No session with this id.")
     exercise = sessions.load_any(state.exercise_id)
     try:
         sessions.answer(
-            conn, session_id, request.answer, passages(conn, exercise), parse, now
+            conn,
+            session_id,
+            request.answer,
+            passages(conn, exercise),
+            parse,
+            now,
+            user_id,
         )
     except sessions.SessionError as error:
         raise HTTPException(409, str(error))
@@ -464,7 +491,7 @@ def answer_stage(
         raise HTTPException(502, str(error))
     except GradingError:
         raise HTTPException(502, "The answer could not be graded. Try again.")
-    return sessions.load(conn, session_id)
+    return sessions.load(conn, session_id, user_id)
 
 
 app.include_router(protected)

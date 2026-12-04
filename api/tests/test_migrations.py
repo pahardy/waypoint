@@ -85,3 +85,39 @@ def test_existing_attempts_get_the_nil_owner(empty_database, tmp_path):
     with psycopg.connect(empty_database) as conn:
         owners = conn.execute("SELECT user_id::text FROM attempt").fetchall()
     assert owners == [("00000000-0000-0000-0000-000000000000",)]
+
+
+def test_existing_student_rows_get_the_nil_owner(empty_database, tmp_path):
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path.name < "0014":
+            (tmp_path / path.name).write_text(path.read_text())
+    apply_migrations(empty_database, tmp_path)
+    seed(empty_database)
+    with psycopg.connect(empty_database) as conn:
+        conn.execute(
+            "INSERT INTO conversation (level, messages) VALUES ('PSTAR', '[]')"
+        )
+        conn.execute(
+            "INSERT INTO exercise_session (exercise_id, started_at)"
+            " VALUES ('static-port', '2026-11-24T11:00Z')"
+        )
+        conn.execute(
+            "INSERT INTO flight_test_checklist (objective_id, reviewed, note,"
+            " updated_at) VALUES ('flight-test.ex22a', true, '', now())"
+        )
+        conn.execute(
+            "INSERT INTO objective_mastery (objective_id, correct, seen,"
+            " last_seen_at) VALUES ('pstar.regulations.014', 1, 2, now())"
+        )
+    apply_migrations(empty_database)
+    tables = [
+        "conversation",
+        "exercise_session",
+        "flight_test_checklist",
+        "objective_mastery",
+    ]
+    with psycopg.connect(empty_database) as conn:
+        owners = [
+            conn.execute(f"SELECT user_id::text FROM {t}").fetchone()[0] for t in tables
+        ]
+    assert owners == ["00000000-0000-0000-0000-000000000000"] * 4

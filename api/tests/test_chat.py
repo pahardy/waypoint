@@ -170,3 +170,34 @@ def test_an_unknown_conversation_is_not_found(client):
 )
 def test_invalid_chat_requests_are_rejected(client, body):
     assert client.post("/chat", json=body).status_code == 422
+
+
+# Ownership
+
+STUDENT_B = UUID(int=2)
+
+
+def test_another_students_conversation_is_not_found(client):
+    done = chat(client)[-1]
+    app.dependency_overrides[current_user] = lambda: STUDENT_B
+    response = client.get(f"/conversations/{done['conversation_id']}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No conversation with this id."}
+
+
+def test_another_student_cannot_continue_a_conversation(client):
+    done = chat(client)[-1]
+    app.dependency_overrides[current_user] = lambda: STUDENT_B
+    response = client.post(
+        "/chat",
+        json={
+            "level": "PSTAR",
+            "messages": [QUESTION],
+            "conversation_id": done["conversation_id"],
+        },
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No conversation with this id."}
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
+    saved = client.get(f"/conversations/{done['conversation_id']}").json()
+    assert len(saved["messages"]) == 2
