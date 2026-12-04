@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import ApiStatus from "@/components/ApiStatus";
 import Disclaimer from "@/components/Disclaimer";
+import SignInStatus from "@/components/SignInStatus";
 
 export default function Home() {
   return (
@@ -10,6 +12,9 @@ export default function Home() {
         Canadian pilot training and exam preparation.
       </p>
       <ApiStatus />
+      <Suspense fallback={null}>
+        <SignInStatus />
+      </Suspense>
       <Link href="/learn" className="text-sky underline">
         Ask the instructor
       </Link>

@@ -114,6 +114,17 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: 3.5.0
+      - name: Start the local Supabase stack with a fresh signing key
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          supabase gen signing-key --algorithm ES256 --append
+          supabase start
+          supabase status -o env | sed -n -e 's/"//g' \
+            -e 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/p' \
+            -e 's/^PUBLISHABLE_KEY=/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=/p' >> "$GITHUB_ENV"
       - run: uv sync --locked && uv run migrate && uv run seed
         working-directory: api
       - run: npm ci && npx playwright install --with-deps chromium
