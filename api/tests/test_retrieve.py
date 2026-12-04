@@ -1,10 +1,12 @@
 import math
 import os
+from uuid import UUID
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from waypoint_api.auth import current_user
 from waypoint_api.main import app, database, query_embedder
 from waypoint_api.migrate import apply_migrations
 from waypoint_api.retrieval import DIMENSIONS, MODEL
@@ -54,6 +56,7 @@ def client():
         return unit(1)
 
     app.dependency_overrides[database] = test_database
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
     app.dependency_overrides[query_embedder] = lambda: stub_embed
     test_client = TestClient(app)
     test_client.questions = questions

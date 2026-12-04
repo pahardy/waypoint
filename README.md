@@ -115,7 +115,7 @@ In one terminal:
 
 ```
 cd api
-cp .env.example .env
+cp .env.example .env                       # SUPABASE_URL: the stack's API URL
 export $(cat .env)
 uv run migrate
 uv run fastapi dev src/waypoint_api/main.py   # http://localhost:8000

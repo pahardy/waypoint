@@ -8,12 +8,13 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
 from waypoint_api import attempts, exams, flight_test, llm, progress, sessions, sources
 from waypoint_api.ask import database_search
+from waypoint_api.auth import current_user
 from waypoint_api.conversations import Conversation, SavedMessage, load, save
 from waypoint_api.exercises import Exercise, Scenario, source_passages
 from waypoint_api.grading import GradingError
@@ -32,8 +33,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
     allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+protected = APIRouter(dependencies=[Depends(current_user)])
 
 
 def database() -> Iterator[psycopg.Connection]:
@@ -148,7 +151,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/retrieve")
+@protected.post("/retrieve")
 def retrieve_passages(
     request: RetrieveRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -159,7 +162,7 @@ def retrieve_passages(
     return RetrieveResponse(results=retrieve(conn, request, embed(request.question)))
 
 
-@app.post("/chat")
+@protected.post("/chat")
 def chat(
     request: ChatRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -195,7 +198,7 @@ def chat(
     )
 
 
-@app.get("/conversations/{conversation_id}")
+@protected.get("/conversations/{conversation_id}")
 def read_conversation(
     conversation_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -236,7 +239,7 @@ class AnswerRequest(BaseModel):
     chosen_index: int = Field(ge=0)
 
 
-@app.get("/exams/{exam}")
+@protected.get("/exams/{exam}")
 def exam_info(
     exam: Literal["PSTAR", "PPAER"],
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -256,7 +259,7 @@ def exam_info(
     )
 
 
-@app.get("/progress/{exam}")
+@protected.get("/progress/{exam}")
 def read_progress(
     exam: Literal["PSTAR", "PPAER"],
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -271,7 +274,7 @@ class ConfidenceRequest(BaseModel):
     confidence: progress.Confidence | None
 
 
-@app.put("/objectives/{objective_id}/confidence", status_code=204)
+@protected.put("/objectives/{objective_id}/confidence", status_code=204)
 def rate_confidence(
     objective_id: str,
     body: ConfidenceRequest,
@@ -290,7 +293,7 @@ def list_sources(
     return sources.load(conn)
 
 
-@app.get("/flight-test")
+@protected.get("/flight-test")
 def read_flight_test(
     conn: Annotated[psycopg.Connection, Depends(database)],
 ) -> list[flight_test.ChecklistItem]:
@@ -298,7 +301,7 @@ def read_flight_test(
     return flight_test.load(conn)
 
 
-@app.put("/flight-test/{objective_id}", status_code=204)
+@protected.put("/flight-test/{objective_id}", status_code=204)
 def save_flight_test_item(
     objective_id: str,
     entry: flight_test.ChecklistEntry,
@@ -310,7 +313,7 @@ def save_flight_test_item(
         raise HTTPException(404, "Not a flight-test item.")
 
 
-@app.post("/attempts", status_code=201)
+@protected.post("/attempts", status_code=201)
 def start_attempt(
     request: StartRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -327,7 +330,7 @@ def start_attempt(
     return attempts.load(conn, attempt_id)
 
 
-@app.get("/attempts/{attempt_id}")
+@protected.get("/attempts/{attempt_id}")
 def read_attempt(
     attempt_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -339,7 +342,7 @@ def read_attempt(
     return attempt
 
 
-@app.post("/attempts/{attempt_id}/answers", status_code=204)
+@protected.post("/attempts/{attempt_id}/answers", status_code=204)
 def answer_question(
     attempt_id: UUID,
     request: AnswerRequest,
@@ -355,7 +358,7 @@ def answer_question(
         raise HTTPException(409, str(error))
 
 
-@app.post("/attempts/{attempt_id}/submit")
+@protected.post("/attempts/{attempt_id}/submit")
 def submit_attempt(
     attempt_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -368,7 +371,7 @@ def submit_attempt(
     return attempts.results(conn, attempt_id)
 
 
-@app.get("/attempts/{attempt_id}/results")
+@protected.get("/attempts/{attempt_id}/results")
 def read_results(
     attempt_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -394,13 +397,13 @@ class SessionAnswerRequest(BaseModel):
     answer: str = Field(min_length=1, max_length=8000)
 
 
-@app.get("/exercises")
+@protected.get("/exercises")
 def list_exercises() -> list[sessions.ExerciseSummary]:
     """Every oral exercise and scenario."""
     return sessions.summaries()
 
 
-@app.post("/sessions", status_code=201)
+@protected.post("/sessions", status_code=201)
 def start_session(
     request: StartSessionRequest,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -414,7 +417,7 @@ def start_session(
     return sessions.load(conn, session_id)
 
 
-@app.get("/sessions/{session_id}")
+@protected.get("/sessions/{session_id}")
 def read_session(
     session_id: UUID,
     conn: Annotated[psycopg.Connection, Depends(database)],
@@ -426,7 +429,7 @@ def read_session(
     return state
 
 
-@app.post("/sessions/{session_id}/answers")
+@protected.post("/sessions/{session_id}/answers")
 def answer_stage(
     session_id: UUID,
     request: SessionAnswerRequest,
@@ -455,3 +458,6 @@ def answer_stage(
     except GradingError:
         raise HTTPException(502, "The answer could not be graded. Try again.")
     return sessions.load(conn, session_id)
+
+
+app.include_router(protected)

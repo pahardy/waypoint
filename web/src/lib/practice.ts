@@ -1,6 +1,7 @@
 /** Quizzes and mock exams: the /exams and /attempts endpoints. */
 
 import { API_URL, type Citation } from "@/lib/chat";
+import { authHeaders } from "@/lib/supabase/client";
 
 export type Topic = { objective_id: string; topic: string; question_count: number };
 
@@ -102,7 +103,7 @@ export class ApiError extends Error {
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(await authHeaders()) },
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

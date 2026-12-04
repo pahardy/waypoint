@@ -1,8 +1,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
+const PROTECTED = ["/learn", "/practice", "/results", "/exercises", "/flight-test", "/dashboard"];
+
+function isProtected(path: string): boolean {
+  return PROTECTED.some((page) => path === page || path.startsWith(`${page}/`));
+}
+
 /** Refresh the Supabase session cookie on each request, passing the new
- * token to Server Components and to the browser. */
+ * token to Server Components and to the browser, and send signed-out
+ * visitors on protected pages to /sign-in. An optimistic check only: the
+ * API's token check is the real one. */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
@@ -24,7 +32,15 @@ export async function proxy(request: NextRequest) {
       },
     },
   );
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
+  const path = request.nextUrl.pathname;
+  if (!data?.claims && isProtected(path)) {
+    const signIn = request.nextUrl.clone();
+    signIn.pathname = "/sign-in";
+    signIn.search = "";
+    signIn.searchParams.set("next", path);
+    return NextResponse.redirect(signIn);
+  }
   return response;
 }
 
