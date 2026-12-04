@@ -10,8 +10,14 @@ uv run pytest                                 # needs DATABASE_URL
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Needs `DATABASE_URL`, `VOYAGE_API_KEY` for `/retrieve`, and
-`ANTHROPIC_API_KEY` for the instructor (see `.env.example`).
+Needs `DATABASE_URL`, `SUPABASE_URL` (the local Supabase stack, for
+token checks), `VOYAGE_API_KEY` for `/retrieve`, and `ANTHROPIC_API_KEY`
+for the instructor (see `.env.example`).
+
+Every route except `GET /health` and `GET /sources` needs
+`Authorization: Bearer <access token>`, a Supabase access token checked
+against the stack's JWKS (`auth.py`); without a valid one the API answers
+401 "Sign in again." The curl examples below need that header too.
 
 ```
 uv run instructor "How long after drinking alcohol can I fly?" --level PSTAR
@@ -146,3 +152,4 @@ the cited passages. Run it after writing or changing an exercise.
 
 `uv run python tests/stub_server.py` serves the API with a stub model and
 stub retrieval, for the web end-to-end tests (run `uv run seed` first).
+It keeps the real token check, so it needs `SUPABASE_URL`.

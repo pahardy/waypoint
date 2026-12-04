@@ -6,8 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 export const LINK_FAILED = "That link has expired or was already used. Send a new one.";
 export const CHECK_EMAIL = "Check your email for a sign-in link.";
 
-/** An email field that sends a magic link. */
-export default function SignInForm({ linkFailed }: { linkFailed: boolean }) {
+/** An email field that sends a magic link, which returns to `next`. */
+export default function SignInForm({ linkFailed, next }: { linkFailed: boolean; next: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(linkFailed ? LINK_FAILED : null);
@@ -16,7 +16,11 @@ export default function SignInForm({ linkFailed }: { linkFailed: boolean }) {
   async function send(event: React.FormEvent) {
     event.preventDefault();
     setSending(true);
-    const { error } = await createClient().auth.signInWithOtp({ email });
+    const emailRedirectTo = `${location.origin}/auth/confirm?next=${encodeURIComponent(next)}`;
+    const { error } = await createClient().auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo },
+    });
     setSending(false);
     if (error) {
       setError(error.message);

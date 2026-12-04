@@ -20,15 +20,18 @@ function send(email: string) {
 
 test("sending a link asks the student to check their email", async () => {
   signInWithOtp.mockResolvedValue({ error: null });
-  render(<SignInForm linkFailed={false} />);
+  render(<SignInForm linkFailed={false} next="/practice" />);
   send("student@example.com");
   expect(await screen.findByRole("status")).toHaveProperty("textContent", CHECK_EMAIL);
-  expect(signInWithOtp).toHaveBeenCalledWith({ email: "student@example.com" });
+  expect(signInWithOtp).toHaveBeenCalledWith({
+    email: "student@example.com",
+    options: { emailRedirectTo: `${location.origin}/auth/confirm?next=%2Fpractice` },
+  });
 });
 
 test("an error from Supabase is shown and the form stays", async () => {
   signInWithOtp.mockResolvedValue({ error: { message: "Email rate limit exceeded" } });
-  render(<SignInForm linkFailed={false} />);
+  render(<SignInForm linkFailed={false} next="/dashboard" />);
   send("student@example.com");
   expect(await screen.findByRole("alert")).toHaveProperty(
     "textContent",
@@ -38,6 +41,6 @@ test("an error from Supabase is shown and the form stays", async () => {
 });
 
 test("a failed link says so", () => {
-  render(<SignInForm linkFailed />);
+  render(<SignInForm linkFailed next="/dashboard" />);
   expect(screen.getByRole("alert").textContent).toBe(LINK_FAILED);
 });

@@ -1,10 +1,12 @@
 import json
 import os
+from uuid import UUID
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from waypoint_api.auth import current_user
 from waypoint_api.llm import LLMError, Reply
 from waypoint_api.main import (
     app,
@@ -67,6 +69,7 @@ def client():
             yield conn
 
     app.dependency_overrides[database] = test_database
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
     app.dependency_overrides[knowledge_search] = lambda: stub_search
     app.dependency_overrides[model_complete] = lambda: rewrite
     app.dependency_overrides[model_stream] = lambda: answer_stream(

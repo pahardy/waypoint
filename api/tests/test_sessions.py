@@ -1,12 +1,14 @@
 import os
 import re
 from datetime import UTC, datetime
+from uuid import UUID
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from waypoint_api import llm
+from waypoint_api.auth import current_user
 from waypoint_api.grading import CriterionMark, Grading
 from waypoint_api.main import app, clock, database, exercise_passages, model_parse
 from waypoint_api.migrate import apply_migrations
@@ -64,6 +66,7 @@ def client(db_url, grader):
             yield conn
 
     app.dependency_overrides[database] = test_database
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
     app.dependency_overrides[clock] = lambda: NOW
     app.dependency_overrides[exercise_passages] = lambda: lambda conn, e: []
     app.dependency_overrides[model_parse] = lambda: grader

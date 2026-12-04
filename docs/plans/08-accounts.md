@@ -207,6 +207,28 @@ Step 1 (local Supabase and sign-in), issue #60:
   3.5.0), makes a signing key, starts the stack, and passes the URL and
   publishable key from `supabase status -o env`.
 
+Step 2 (protect pages and the API), issue #62:
+- API: `auth.current_user` (PyJWT 2.15.1, `PyJWKClient` cached once per
+  process) on an `APIRouter` holding every route except `GET /health` and
+  `GET /sources`. New variable `SUPABASE_URL`. CORS allows `Authorization`.
+- Web: `request` and the `/chat` stream add the token from the browser
+  client's `getSession()`. `proxy.ts` redirects signed-out visitors on
+  protected pages to `/sign-in?next=<path>`; the form sends
+  `emailRedirectTo` `/auth/confirm?next=<path>`, and the template links to
+  `{{ .RedirectTo }}&token_hash=...&type=email`.
+- Confirmed on the running stack (2026-12-04): the email link carries
+  `next` and lands back on `/dashboard`, so the redirect allow-list in
+  `config.jsonc` accepts `/auth/confirm` with a query string unchanged.
+- Tests: API 12 (each bad token 401, public routes, `/chat` and
+  `/conversations/{id}`, CORS); the DB-backed API tests override
+  `current_user`. Web unit 2 (token in `request` and `/chat`). End-to-end:
+  a `setup` project signs in once and saves `storageState`; the sign-in
+  spec starts signed out and adds the redirect-and-return test and the
+  redirect after sign out. The stub server keeps the real token check.
+- Vitest now sets placeholder `NEXT_PUBLIC_SUPABASE_*` values: without
+  them the browser client throws before any `fetch`, which failed 25
+  existing unit tests.
+
 ## Out of scope
 
 - Instructor access, sharing and consent (needs its own plan).

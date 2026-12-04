@@ -1,5 +1,7 @@
 /** Talking to the instructor: POST /chat streams JSON Lines events. */
 
+import { authHeaders } from "@/lib/supabase/client";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export const LEVELS = {
@@ -42,7 +44,7 @@ export async function postChat(
 ): Promise<ReadableStream<BufferSource>> {
   const response = await fetch(`${API_URL}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(await authHeaders()) },
     body: JSON.stringify({ level, messages, conversation_id: conversationId }),
   });
   if (!response.ok || !response.body) {

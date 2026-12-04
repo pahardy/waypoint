@@ -1,10 +1,12 @@
 import os
 from datetime import UTC, datetime
+from uuid import UUID
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from waypoint_api.auth import current_user
 from waypoint_api.main import app, clock, database
 from waypoint_api.migrate import apply_migrations
 from waypoint_api.seed import seed
@@ -49,6 +51,7 @@ def client(db_url):
             yield conn
 
     app.dependency_overrides[database] = test_database
+    app.dependency_overrides[current_user] = lambda: UUID(int=1)
     app.dependency_overrides[clock] = lambda: NOW
     yield TestClient(app)
     app.dependency_overrides.clear()

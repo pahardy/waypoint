@@ -5,10 +5,16 @@ import SignInForm from "@/components/SignInForm";
 
 export const metadata: Metadata = { title: "Sign in | Waypoint" };
 
-/** The form, told whether a magic link just failed (`?error=link`). */
+/** The form, told whether a magic link just failed (`?error=link`) and
+ * which page to return to (`?next=`). */
 async function Form({ searchParams }: Pick<PageProps<"/sign-in">, "searchParams">) {
-  const { error } = await searchParams;
-  return <SignInForm linkFailed={error === "link"} />;
+  const { error, next } = await searchParams;
+  return (
+    <SignInForm
+      linkFailed={error === "link"}
+      next={typeof next === "string" ? next : "/dashboard"}
+    />
+  );
 }
 
 export default function SignIn({ searchParams }: PageProps<"/sign-in">) {
