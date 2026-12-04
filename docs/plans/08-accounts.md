@@ -172,6 +172,41 @@ Each is one issue and leaves the app working.
 Step 3 adds `user_id` to `attempt` in its own migration (0013) and step
 4 to the rest (0014), so each step ships alone.
 
+## Progress
+
+Step 1 (local Supabase and sign-in), issue #60:
+- `supabase init` at the repo root, with Supabase CLI 3.5.0 (Homebrew).
+  Storage, Realtime, Studio, Edge Functions and Analytics are off. The
+  magic-link template links to `/auth/confirm?token_hash=...&type=email`.
+- `/sign-in`, `/auth/confirm` and `src/proxy.ts` (session refresh with
+  `getClaims()`, no redirects). The home page shows "Signed in as
+  <email>" with Sign out, or a Sign in link. API unchanged.
+- Token checked on the running stack (2026-12-03): a user's access token
+  has `alg: ES256` with the `kid` of the only key in the JWKS (EC, no
+  shared secret), `iss: http://127.0.0.1:54321/auth/v1`,
+  `aud: authenticated`, and the user id in `sub`. Step 2 can rely on
+  decision 5 as written.
+- Differences from the plan:
+  - CLI 3.5.0 writes `supabase/config.jsonc`, not `config.toml`. The
+    settings are the same.
+  - `supabase gen signing-key` needs the key file to exist, and asks
+    before overwriting it. `echo '[]'` then `--append` runs without the
+    question, which CI needs.
+  - With Cache Components on, a session read must sit behind
+    `<Suspense>`. And the Supabase server client reads the clock while
+    loading a session, which Next rejects during a prerender
+    ("unstable value `Date.now()`", reproduced with a signed-in request
+    to `/`). The server `createClient()` now calls `await connection()`
+    first.
+- Tests: 3 web unit (sent, error, failed link); 8 end-to-end on desktop
+  and phone against the real stack (sign in through Mailpit and sign
+  out; a used link returns to `/sign-in`; axe clean on `/sign-in` in
+  both themes). The home page unit test mocks `SignInStatus`, an async
+  Server Component that Testing Library can't render.
+- CI: the e2e job installs the CLI (`supabase/setup-cli@v3.2.0`, CLI
+  3.5.0), makes a signing key, starts the stack, and passes the URL and
+  publishable key from `supabase status -o env`.
+
 ## Out of scope
 
 - Instructor access, sharing and consent (needs its own plan).

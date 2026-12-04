@@ -97,6 +97,20 @@ Requires Docker, [uv](https://docs.astral.sh/uv/) and Node.js 24.
 docker compose up -d                       # PostgreSQL + pgvector on :5432
 ```
 
+Sign-in uses a local Supabase stack (install the CLI with
+`brew install supabase/tap/supabase`; it needs Docker). Once, from the
+repo root, make a signing key; then start the stack:
+
+```
+echo '[]' > supabase/signing_keys.json
+supabase gen signing-key --algorithm ES256 --append
+supabase start                             # Auth on :54321
+```
+
+Sign-in emails never leave your machine: open Mailpit at
+http://127.0.0.1:54324 to follow the link. `supabase status` prints the
+URL and publishable key for `web/.env.local`.
+
 In one terminal:
 
 ```
@@ -111,7 +125,7 @@ In another:
 
 ```
 cd web
-cp .env.example .env.local
+cp .env.example .env.local                 # add the Supabase publishable key
 npm install
 npm run dev                                # http://localhost:3000
 ```

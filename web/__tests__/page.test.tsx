@@ -3,6 +3,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import Home from "@/app/page";
 import ApiStatus from "@/components/ApiStatus";
 
+// An async Server Component, which Testing Library can't render; the
+// end-to-end tests cover it.
+vi.mock("@/components/SignInStatus", () => ({ default: () => null }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
