@@ -50,7 +50,10 @@ Step 1 (record mastery on submit), issue #42:
   removed, the API tests fail.
 - Decisions (simplest option, owner's call):
   - One student: no `user_id` until accounts exist, so the "users see
-    only their own progress" test waits too.
+    only their own progress" test waits too. Done in accounts step 4
+    (#66): `test_another_student_starts_with_empty_progress`,
+    `test_another_student_has_their_own_checklist` and the dashboard test
+    in `ownership.spec.ts`.
   - An unanswered item counts as seen and wrong, as in scoring.
   - Recency weighting is left to step 2: counts can't be weighted, but
     `attempt_item.answered_at` keeps the history.
@@ -129,8 +132,8 @@ Step 4 (self-rated confidence), issue #48:
 - Decisions (simplest option, owner's call): per objective; rated on the
   results page only; three words, not a number.
 
-Phase 6 is done, except the "users see only their own progress" test,
-which waits for accounts (plan 07).
+Phase 6 is done. The "users see only their own progress" test came with
+accounts (plan 08, step 4).
 
 ## Tests
 

@@ -52,8 +52,11 @@ Unit (CI, stub LLM):
 API (CI, stub LLM and stub retrieval):
 - `POST /chat` streams an answer and then sends the citation list.
 - A conversation is saved and can be read back.
-- Requests without a valid session are rejected (once accounts exist,
-  see plan 07).
+- Requests without a valid session are rejected. Done in accounts step 2
+  (#62): `test_chat_needs_a_token`, `test_conversations_need_a_token`;
+  another student's conversation is a 404 since step 4 (#66):
+  `test_another_students_conversation_is_not_found`,
+  `test_another_student_cannot_continue_a_conversation`.
 
 End-to-end (CI, stub LLM):
 - Ask a question on the chat page, see the streamed answer and a
@@ -141,7 +144,8 @@ Steps 3 and 4 (chat endpoint and page), done (issue #16):
   end the stream with `error`; the page then drops the partial text.
 - Conversations are saved in the `conversation` table (messages as JSON,
   assistant turns with their cited chunk ids), readable at
-  `GET /conversations/{id}`. No accounts yet.
+  `GET /conversations/{id}`. No accounts yet (each student owns their
+  conversations since accounts step 4, #66).
 - `/learn` page: level choice, streamed answer, CitationChip per valid
   citation (unmatched references stay plain text), source detail with
   document, edition, section, page and passage, NON-CANADIAN badge on FAA

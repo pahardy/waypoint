@@ -33,15 +33,37 @@ document holds the shared structure. Look and feel follow
 
 ## Accounts
 
-- Supabase Auth with email magic links. No passwords to manage.
+Built in `docs/plans/08-accounts.md` (issues #58 to #68).
+
+- Supabase Auth with email magic links: no passwords, no sign-up page.
+  The first sign-in creates the account. Locally, every email goes to
+  Mailpit.
 - One role: student. Instructor access (from the spec) is deferred.
-- Design and build steps: `docs/plans/08-accounts.md`.
+- Public pages: `/`, `/about`, `/sources`, `/sign-in`, `/auth/confirm`.
+  Every other page needs a session; `src/proxy.ts` sends signed-out
+  visitors to `/sign-in?next=<page>` and the email link returns them
+  there.
+- The home page shows "Signed in as <email>" with Sign out, which
+  returns to `/`, or a Sign in link.
 
 ## Data access
 
 - The browser talks only to the FastAPI backend. The backend talks to
-  the database.
-- The API checks the Supabase session token on each request.
+  the database. The Supabase stack holds only the users.
+- The web app's `request` helper and the `/chat` stream send the access
+  token as `Authorization: Bearer <token>`.
+- The API's `current_user` dependency verifies the token against the
+  stack's JWKS (ES256, audience `authenticated`, the stack's issuer)
+  with no call to Supabase per request. The user id is the `sub` claim.
+  Missing or bad tokens get 401 "Sign in again." Only `GET /health` and
+  `GET /sources` are public.
+- Student tables (`attempt`, `conversation`, `exercise_session`,
+  `flight_test_checklist`, `objective_mastery`) carry a `user_id`, and
+  every query on them filters by it. These filters are the access
+  control; there is no Row Level Security, since the browser never
+  reaches the database. Another student's record is a 404.
+- Shared content (documents, chunks, objectives, questions, exercises)
+  has no owner.
 
 ## Steps
 
