@@ -43,7 +43,7 @@ Browser ── Next.js web app (web/)
 |---|---|
 | Web app | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | API | Python 3.14, FastAPI, managed with `uv` |
-| Database | PostgreSQL 18 with pgvector, run locally with Docker Compose |
+| Database | PostgreSQL 18 with pgvector, run locally with Docker Compose; moving to one hosted Supabase project (`docs/plans/09-hosting.md`) |
 | Ingestion | Python CLI: httpx for downloads, PyMuPDF for PDF parsing |
 | AI | An LLM for explanation, question drafting and rubric feedback. The latest Claude Sonnet model is the default candidate, chosen by evaluation in phase 3. |
 | Tests and CI | pytest, Vitest, Playwright (planned); GitHub Actions on every push |
