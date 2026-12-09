@@ -266,7 +266,10 @@ Step 3 (local development and CI on the local Supabase Postgres), issue
   `postgresql://postgres:postgres@127.0.0.1:54322/postgres` in both
   `.env.example` files and CI. CI's api and ingest jobs install the CLI
   and run `supabase db start`; the e2e job uses the stack it already
-  starts. No job runs `pgvector/pgvector:pg18` any more.
+  starts. `supabase db start` reads the whole config, so on a clean
+  checkout it failed with `DbConfigLoadError: failed to read signing
+  keys` (first CI run; reproduced in a fresh clone). The jobs write an
+  empty `supabase/signing_keys.json` first; the database needs no key. No job runs `pgvector/pgvector:pg18` any more.
 - The local stack's database matches the hosted one: Postgres 17.12 and
   pgvector 0.8.2. Its `postgres` role may create databases, which every
   DB-backed test does (each makes and drops its own, so the stack's

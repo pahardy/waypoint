@@ -26,7 +26,10 @@ jobs:
         with:
           version: 3.5.0
       - name: Start the local Supabase database
-        run: supabase db start
+        # The config names a signing key file; the database needs no key.
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          supabase db start
         working-directory: .
       - run: uv sync --locked
       - run: uv run ruff check .
@@ -47,7 +50,10 @@ jobs:
         with:
           version: 3.5.0
       - name: Start the local Supabase database
-        run: supabase db start
+        # The config names a signing key file; the database needs no key.
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          supabase db start
         working-directory: .
       - run: uv sync --locked
       - run: uv run ruff check .
