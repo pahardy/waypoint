@@ -164,6 +164,10 @@ cd api && env $(grep -v '^#' .env.hosted | xargs) uv run fastapi dev src/waypoin
 cd web && env $(grep -v '^#' .env.hosted | xargs) npm run dev
 ```
 
+The hosted knowledge base was copied from the local database with
+`pg_dump` (plan 09, step 2). `ingest load`, which embeds again, adds or
+refreshes a source.
+
 Signing in on the hosted project doesn't work yet: it needs custom SMTP
 (plan 09, step 1 findings).
 
