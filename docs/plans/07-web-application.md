@@ -72,7 +72,9 @@ Built in `docs/plans/08-accounts.md` (issues #58 to #68).
 3. Practice pages (phase 4). Exercise pages (phase 5).
 4. Dashboard (phase 6).
 5. Hosting decision: keep it local, or deploy the frontend and backend
-   to a hosting provider.
+   to a hosting provider. Supabase hosts Auth and the database:
+   `docs/plans/09-hosting.md`. Hosting the web app and API is still
+   open.
 
 ## Progress
 

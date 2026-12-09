@@ -15,7 +15,8 @@ they were close.
    stack (`supabase start`) in development and CI. A hosted project
    waits for the hosting decision (plan 07, step 5); moving to it
    changes environment variables only.
-2. **Two databases.** The app keeps its own pgvector database
+2. **Two databases.** *Replaced by plan 09 (issue #70): one hosted
+   Supabase project holds Auth and the app database.* The app keeps its own pgvector database
    (`compose.yaml`). The Supabase stack holds only the users
    (`auth.users`). `user_id` columns are plain `uuid`s with no foreign
    key to `auth.users`, since that table lives in the other database.
@@ -284,7 +285,8 @@ All five steps are done.
 - Instructor access, sharing and consent (needs its own plan).
 - Account deletion and data export.
 - Passwords, social sign-in and multi-factor authentication.
-- A hosted Supabase project and deployment (the hosting decision).
+- A hosted Supabase project and deployment (the hosting decision; see
+  plan 09).
 - Row Level Security: the browser never talks to the app database
   (plan 07), so the API's `user_id` filters are the access control.
 
