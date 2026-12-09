@@ -16,7 +16,8 @@ they were close.
    waits for the hosting decision (plan 07, step 5); moving to it
    changes environment variables only.
 2. **Two databases.** *Replaced by plan 09 (issue #70): one hosted
-   Supabase project holds Auth and the app database.* The app keeps its own pgvector database
+   Supabase project holds Auth and the app database, and locally the
+   stack's own Postgres replaced `compose.yaml` (#76).* The app keeps its own pgvector database
    (`compose.yaml`). The Supabase stack holds only the users
    (`auth.users`). `user_id` columns are plain `uuid`s with no foreign
    key to `auth.users`, since that table lives in the other database.
