@@ -43,7 +43,7 @@ Browser ── Next.js web app (web/)
 |---|---|
 | Web app | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | API | Python 3.14, FastAPI, managed with `uv` |
-| Database | PostgreSQL 18 with pgvector, run locally with Docker Compose; moving to one hosted Supabase project (`docs/plans/09-hosting.md`) |
+| Database | PostgreSQL 17 with pgvector: the local Supabase stack's database, and one hosted Supabase project (`docs/plans/09-hosting.md`) |
 | Ingestion | Python CLI: httpx for downloads, PyMuPDF for PDF parsing |
 | AI | An LLM for explanation, question drafting and rubric feedback. The latest Claude Sonnet model is the default candidate, chosen by evaluation in phase 3. |
 | Tests and CI | pytest, Vitest, Playwright (planned); GitHub Actions on every push |
@@ -91,21 +91,19 @@ Build phases:
 
 ## Running locally
 
-Requires Docker, [uv](https://docs.astral.sh/uv/) and Node.js 24.
-
-```
-docker compose up -d                       # PostgreSQL + pgvector on :5432
-```
-
-Sign-in uses a local Supabase stack (install the CLI with
-`brew install supabase/tap/supabase`; it needs Docker). Once, from the
-repo root, make a signing key; then start the stack:
+Requires Docker, [uv](https://docs.astral.sh/uv/), Node.js 24 and the
+Supabase CLI (`brew install supabase/tap/supabase`). The local Supabase
+stack provides both sign-in and the database. Once, from the repo root,
+make a signing key; then start the stack:
 
 ```
 echo '[]' > supabase/signing_keys.json
 supabase gen signing-key --algorithm ES256 --append
-supabase start                             # Auth on :54321
+supabase start                             # Auth on :54321, Postgres on :54322
 ```
+
+`supabase stop` keeps the data; `supabase db reset` deletes it, including
+the knowledge base.
 
 `supabase status -o env` prints the API URL and publishable key for
 `api/.env` and `web/.env.local`.
@@ -134,16 +132,9 @@ Open http://localhost:3000/sign-in and enter any email address. Sign-in
 emails never leave your machine: open Mailpit at http://127.0.0.1:54324
 and follow the link. The first sign-in creates the account.
 
-Study records made before accounts belong to no one (the nil uuid). To
-claim them, find your user id (`sub` in your access token, or the
-`auth.users` table in the Supabase database) and run this in the app
-database for each of `attempt`, `conversation`, `exercise_session`,
-`flight_test_checklist` and `objective_mastery`:
-
-```
-UPDATE attempt SET user_id = '<your id>'
-WHERE user_id = '00000000-0000-0000-0000-000000000000';
-```
+Before plan 09 step 3 the app database ran in Docker Compose. Its volume
+(`waypoint_pgdata`) is kept, with the study records made there; plan 09
+records how its knowledge base was copied into the stack.
 
 ### Using the hosted project
 

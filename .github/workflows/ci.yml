@@ -17,25 +17,20 @@ jobs:
     defaults:
       run:
         working-directory: api
-    services:
-      db:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_USER: waypoint
-          POSTGRES_PASSWORD: waypoint
-          POSTGRES_DB: waypoint
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U waypoint"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     env:
-      DATABASE_URL: postgresql://waypoint:waypoint@localhost:5432/waypoint
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: 3.5.0
+      - name: Start the local Supabase database
+        # The config names a signing key file; the database needs no key.
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          supabase db start
+        working-directory: .
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -46,25 +41,20 @@ jobs:
     defaults:
       run:
         working-directory: ingest
-    services:
-      db:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_USER: waypoint
-          POSTGRES_PASSWORD: waypoint
-          POSTGRES_DB: waypoint
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U waypoint"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     env:
-      DATABASE_URL: postgresql://waypoint:waypoint@localhost:5432/waypoint
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: 3.5.0
+      - name: Start the local Supabase database
+        # The config names a signing key file; the database needs no key.
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          supabase db start
+        working-directory: .
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -90,22 +80,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    services:
-      db:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_USER: waypoint
-          POSTGRES_PASSWORD: waypoint
-          POSTGRES_DB: waypoint
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U waypoint"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     env:
-      DATABASE_URL: postgresql://waypoint:waypoint@localhost:5432/waypoint
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3

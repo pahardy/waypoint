@@ -260,6 +260,34 @@ Step 2 (copy the knowledge base), issue #74:
   from the root `.env` (a TLS-inspecting proxy re-signs Voyage AI's
   certificate).
 
+Step 3 (local development and CI on the local Supabase Postgres), issue
+#76:
+- `compose.yaml` removed. `DATABASE_URL` is now
+  `postgresql://postgres:postgres@127.0.0.1:54322/postgres` in both
+  `.env.example` files and CI. CI's api and ingest jobs install the CLI
+  and run `supabase db start`; the e2e job uses the stack it already
+  starts. `supabase db start` reads the whole config, so on a clean
+  checkout it failed with `DbConfigLoadError: failed to read signing
+  keys` (first CI run; reproduced in a fresh clone). The jobs write an
+  empty `supabase/signing_keys.json` first; the database needs no key. No job runs `pgvector/pgvector:pg18` any more.
+- The local stack's database matches the hosted one: Postgres 17.12 and
+  pgvector 0.8.2. Its `postgres` role may create databases, which every
+  DB-backed test does (each makes and drops its own, so the stack's
+  `postgres` database is never touched by tests).
+- The knowledge base was copied from the old Compose database the same
+  way as step 2 (`docker compose exec ... pg_dump`, restored with the
+  container's psql to `host.docker.internal:54322`), after `migrate` and
+  `seed`. 11 documents, 5,098 chunks; the per-part checksums equal step
+  2's. Retrieval gives the same five chunks and scores. The Compose
+  volume `waypoint_pgdata` and its study records are kept; to reach it
+  again, run `docker run` with the volume or restore `compose.yaml` from
+  git history.
+- Tests on the local stack (2026-12-09): API 243 passed, ingest 97, end
+  to end 70 (desktop and phone, including sign-in through Mailpit and
+  quizzes).
+- The README's "claim old rows" note went: the nil-uuid rows stayed in
+  the Compose volume.
+
 ## Out of scope
 
 - Hosting the web app and API (the next decision). It brings a real
@@ -283,9 +311,13 @@ Step 2 (copy the knowledge base), issue #74:
 
 ## Done when
 
-- The owner signs in on the hosted project and takes a quiz, with the
-  API reading and writing the hosted database.
-- The instructor answers from the hosted knowledge base with citations.
-- The Data API serves no app table.
-- Local development and CI run on the local Supabase Postgres, and all
-  tests pass.
+All steps are done. Status on 2026-12-09:
+
+- [ ] The owner signs in on the hosted project and takes a quiz, with
+  the API reading and writing the hosted database. Deferred to the
+  hosting step (#72): it needs custom SMTP and both email templates.
+- [x] The instructor answers from the hosted knowledge base with
+  citations (through the CLI, #74; `/learn` waits for sign-in).
+- [x] The Data API serves no app table.
+- [x] Local development and CI run on the local Supabase Postgres, and
+  all tests pass.
