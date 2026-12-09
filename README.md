@@ -45,8 +45,8 @@ Browser ── Next.js web app (web/)
 | API | Python 3.14, FastAPI, managed with `uv` |
 | Database | PostgreSQL 17 with pgvector: the local Supabase stack's database, and one hosted Supabase project (`docs/plans/09-hosting.md`) |
 | Ingestion | Python CLI: httpx for downloads, PyMuPDF for PDF parsing |
-| AI | An LLM for explanation, question drafting and rubric feedback. The latest Claude Sonnet model is the default candidate, chosen by evaluation in phase 3. |
-| Tests and CI | pytest, Vitest, Playwright (planned); GitHub Actions on every push |
+| AI | Claude (Sonnet 5.5 by default, `WAYPOINT_LLM_MODEL`) for instruction, question drafting and rubric feedback; Voyage AI embeddings |
+| Tests and CI | pytest, Vitest, Playwright; GitHub Actions on every push |
 
 Design principles:
 - **Grounded answers.** Documents are split into chunks that keep their
@@ -72,11 +72,13 @@ Build phases:
 | 0 | Project skeleton: API, web app, database, CI | Done |
 | 1 | Document acquisition and 650 curriculum objectives | Done |
 | 2 | Knowledge base: chunking, embeddings, retrieval API, measured retrieval quality | Done |
-| 3 | AI instructor with citations | Next |
-| 4 | Practice quizzes and timed mock exams | Planned |
-| 5 | Oral questioning and scenario exercises | Planned |
-| 6 | Progress tracking and study recommendations | Planned |
-| 7 | The website, built alongside phases 3 to 6 | Planned |
+| 3 | AI instructor with citations | Done |
+| 4 | Practice quizzes and timed mock exams | Done |
+| 5 | Oral questioning and scenario exercises | Done |
+| 6 | Progress tracking and study recommendations | Done |
+| 7 | The website, built alongside phases 3 to 6 | Done |
+| 8 | Accounts: magic-link sign-in, per-student records | Done |
+| 9 | Hosted Supabase: Auth and the database | Done, except email sign-in (needs custom SMTP) |
 
 ## Project documents
 
@@ -144,14 +146,14 @@ its values in two git-ignored files:
 
 | File | Values |
 |---|---|
-| `api/.env.hosted` | `DATABASE_URL` (Connect > Session pooler, port 5432), `SUPABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY` |
+| `api/.env.hosted` | `DATABASE_URL` (Connect > Session pooler, port 5432), `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (for test sign-in links only), `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY` |
 | `web/.env.hosted` | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 
 Start each app with them in the same command; variables set this way win
 over `.env` files:
 
 ```
-cd api && env $(grep -v '^#' .env.hosted | xargs) uv run fastapi dev src/waypoint_api/main.py
+cd api && env $(grep -v -E '^#|^SUPABASE_SECRET_KEY' .env.hosted | xargs) uv run fastapi dev src/waypoint_api/main.py
 cd web && env $(grep -v '^#' .env.hosted | xargs) npm run dev
 ```
 
@@ -159,8 +161,19 @@ The hosted knowledge base was copied from the local database with
 `pg_dump` (plan 09, step 2). `ingest load`, which embeds again, adds or
 refreshes a source.
 
-Signing in on the hosted project doesn't work yet: it needs custom SMTP
-(plan 09, step 1 findings).
+Email sign-in on the hosted project doesn't work yet: it needs custom
+SMTP (plan 09, step 1 findings). To test, make a sign-in link without
+email (this also creates the account), then open the printed URL:
+
+```
+cd api
+K=$(grep '^SUPABASE_SECRET_KEY=' .env.hosted | cut -d= -f2-)
+U=$(grep '^SUPABASE_URL=' .env.hosted | cut -d= -f2-)
+curl -s -X POST "$U/auth/v1/admin/generate_link" -H "apikey: $K" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"magiclink","email":"student@example.com"}' |
+  jq -r '"http://localhost:3000/auth/confirm?token_hash=\(.hashed_token)&type=email&next=/dashboard"'
+```
 
 Source documents and curriculum (downloads about 140 MB into `data/`):
 
