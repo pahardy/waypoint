@@ -107,20 +107,8 @@ supabase gen signing-key --algorithm ES256 --append
 supabase start                             # Auth on :54321
 ```
 
-Sign-in emails never leave your machine: open Mailpit at
-http://127.0.0.1:54324 to follow the link. `supabase status` prints the
-URL and publishable key for `web/.env.local`.
-
-Study records made before accounts belong to no one (the nil uuid). To
-claim them, find your user id (`sub` in your access token, or the
-`auth.users` table in the Supabase database) and run, in the app
-database, once per table (`attempt`, `conversation`, `exercise_session`,
-`flight_test_checklist`, `objective_mastery`):
-
-```
-UPDATE attempt SET user_id = '<your id>'
-WHERE user_id = '00000000-0000-0000-0000-000000000000';
-```
+`supabase status -o env` prints the API URL and publishable key for
+`api/.env` and `web/.env.local`.
 
 In one terminal:
 
@@ -128,7 +116,8 @@ In one terminal:
 cd api
 cp .env.example .env                       # SUPABASE_URL: the stack's API URL
 export $(cat .env)
-uv run migrate
+uv run migrate                             # after every pull that adds a migration
+uv run seed                                # objectives and quiz questions
 uv run fastapi dev src/waypoint_api/main.py   # http://localhost:8000
 ```
 
@@ -139,6 +128,21 @@ cd web
 cp .env.example .env.local                 # add the Supabase publishable key
 npm install
 npm run dev                                # http://localhost:3000
+```
+
+Open http://localhost:3000/sign-in and enter any email address. Sign-in
+emails never leave your machine: open Mailpit at http://127.0.0.1:54324
+and follow the link. The first sign-in creates the account.
+
+Study records made before accounts belong to no one (the nil uuid). To
+claim them, find your user id (`sub` in your access token, or the
+`auth.users` table in the Supabase database) and run this in the app
+database for each of `attempt`, `conversation`, `exercise_session`,
+`flight_test_checklist` and `objective_mastery`:
+
+```
+UPDATE attempt SET user_id = '<your id>'
+WHERE user_id = '00000000-0000-0000-0000-000000000000';
 ```
 
 Source documents and curriculum (downloads about 140 MB into `data/`):
@@ -161,4 +165,6 @@ uv run ingest search "What is the cruising altitude rule for VFR flight?"
 ```
 
 Tests: `uv run pytest` in `api/` and `ingest/` (both need the database and `DATABASE_URL`),
-`npm test` in `web/`. CI runs these on every push.
+`npm test` in `web/`, and `npm run e2e` in `web/` (needs the Supabase stack and
+the seeded database in `DATABASE_URL`; it starts its own API with a stub model).
+CI runs these on every push.

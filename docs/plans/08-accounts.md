@@ -266,6 +266,19 @@ Step 4 (ownership of the remaining tables), issue #66:
   End-to-end: B's dashboard shows the empty state after A's quiz, and
   fails with the progress filter removed.
 
+Step 5 (docs), issue #68:
+- README: `uv run seed` (a fresh clone had no quiz questions without it),
+  `supabase status -o env` for both `.env` files, signing in at
+  `/sign-in` through Mailpit, claiming old rows in all five tables, and
+  what `npm run e2e` needs.
+- Plan 07's Accounts and Data access sections describe what was built.
+- The deferred accounts tests in plans 03, 04 and 06 now name the tests
+  that cover them.
+- Difference from the plan: sign out is on the home page only (step 1),
+  not in the header of every signed-in page.
+
+All five steps are done.
+
 ## Out of scope
 
 - Instructor access, sharing and consent (needs its own plan).
@@ -294,8 +307,10 @@ them.
 
 ## Done when
 
-- A student signs in with a magic link and signs out.
-- Signed-out visitors can open only the public pages and API routes.
-- No student can read or change another student's records, shown by
+All met (2026-12-09):
+
+- [x] A student signs in with a magic link and signs out.
+- [x] Signed-out visitors can open only the public pages and API routes.
+- [x] No student can read or change another student's records, shown by
   the two-user tests.
-- Every deferred accounts test from plans 03, 04, 06 and 07 passes.
+- [x] Every deferred accounts test from plans 03, 04, 06 and 07 passes.

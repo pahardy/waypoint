@@ -104,7 +104,10 @@ Steps 1 and 2 (PSTAR quiz and mock exam), done (issue #18):
 - Pages: `/practice`, `/practice/[attemptId]`, `/results/[attemptId]`
   (score, pass mark, per-topic table, each question with its answer).
 - No accounts yet: attempts are reached by an unguessable id, so the
-  "another user's attempt" test waits for accounts (phase 6).
+  "another user's attempt" test waits for accounts (phase 6). Done in
+  accounts step 3 (#64): `test_another_students_attempt_is_not_found`,
+  `test_another_student_changes_nothing` and the end-to-end
+  `ownership.spec.ts`.
 - The light theme's amber failed contrast with Night text (3.5:1).
   Buttons and the OFFICIAL badge now use `--on-accent` (white in light).
 
