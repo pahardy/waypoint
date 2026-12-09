@@ -164,8 +164,9 @@ Step 2 (manual):
 - `uv run ingest search "What is the cruising altitude rule for VFR
   flight?"` against the hosted database returns the same top chunks as
   locally.
-- An instructor question on `/learn` streams an answer with citation
-  chips.
+- An instructor question through the CLI (`uv run instructor`) answers
+  with citations. The `/learn` check moves to the hosting step with
+  sign-in.
 
 Step 3 (CI):
 - All existing API, ingest, web unit and end-to-end tests pass on the
@@ -226,6 +227,38 @@ call):
   `set -a` in a separate step was easy to miss (the dev server then used
   `.env.local` and the local stack). The README starts each app with
   `env $(...)` in one command instead.
+
+Step 2 (copy the knowledge base), issue #74:
+- Dumped from the local Compose database and restored into the hosted
+  one, both with the `pgvector/pgvector:pg18` container's own tools:
+  ```
+  docker compose exec -T db pg_dump -U waypoint -d waypoint \
+    --data-only --table=document --table=chunk > kb.sql
+  docker compose exec -T -e HOSTED="<session pooler URL>" db \
+    sh -c 'psql "$HOSTED" -v ON_ERROR_STOP=1 --single-transaction -q' < kb.sql
+  ```
+  The 70 MB dump restored in 18 seconds with no errors. Its `SET` lines
+  all exist in Postgres 17; its `\restrict` lines need psql 18, hence
+  the container's psql.
+- Checked on 2026-12-09:
+  - 11 documents and 5,098 chunks on both sides, all `voyage-4-large`.
+    `chunk_embedding_idx` is valid.
+  - Ids, texts and embeddings hash the same on both sides when ordered
+    with `collate "C"`. Ordered by the default `en_US` collation the
+    hashes differed: the two databases (`en_US.utf8` locally,
+    `en_US.UTF-8` hosted) sort some ids differently, though the rows
+    are the same. pgvector is 0.8.7 locally and 0.8.2 hosted; the
+    vectors' text form matches.
+  - Hosted database 86 MB (chunk 74 MB) of the 500 MB quota; WAL 144 MB
+    of the 2 GB disk just after the restore.
+  - `ingest search "What is the cruising altitude rule for VFR flight?"`
+    returns the same five chunks with the same scores on both
+    (top: TC AIM RAC 5.3, 0.629).
+  - The instructor CLI against the hosted database answered that
+    question citing TC AIM RAC 5.3, CAR 602.34 and TC AIM RAC 2.3.1.
+- Running the CLIs here needs `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`
+  from the root `.env` (a TLS-inspecting proxy re-signs Voyage AI's
+  certificate).
 
 ## Out of scope
 
