@@ -175,13 +175,64 @@ Step 3 (CI):
 
 ## Progress
 
-Not started.
+Step 1 (create the project and smoke-test it), issue #72. Done, except
+the sign-in part of the smoke test, which moves to the hosting step (owner's
+call):
+- Project `waypoint` (ref `cgewtwxofefhupekrnsl`), Free plan, region
+  us-east-2. The owner kept it there rather than recreate it in
+  ca-central-1.
+- Checked on 2026-12-09:
+  - Postgres 17.12 through the session pooler
+    (`aws-0-us-east-2.pooler.supabase.com:5432`, user
+    `postgres.<ref>`). The `postgres` role may create databases.
+  - pgvector 0.8.2, installed by migration 0001 in `public` (search path
+    `"$user", public, extensions`).
+  - JWKS: one EC P-256 key, `alg: ES256`. No rotation was needed.
+  - `uv run migrate` applied 0001 to 0014; a second run applied nothing.
+    `uv run seed`: 650 objectives, 185 PSTAR and 100 PPAER questions.
+    Database size 12 MB.
+  - Data API off: `/rest/v1/attempt` and `/rest/v1/no_such_table` with
+    the publishable key both get 503 `PGRST002` ("Could not query the
+    database for the schema cache"), so a real table and a missing one
+    look the same. With the Data API on, the same request reached
+    Postgres and got "permission denied for table attempt": this new
+    project did not grant `anon` on new tables, but the error confirmed
+    the table name.
+  - The API, run locally against the project, answers
+    `GET /progress/PPAER` without a token, or with a bad one, with 401
+    "Sign in again."
+- Not done: signing in, a quiz against the hosted database, and checking
+  a hosted token's claims. Found while trying:
+  - A new user gets the **Confirm sign up** template, not Magic link,
+    because hosted projects confirm email addresses (the local stack has
+    `enable_confirmations: false`). Its default link goes to
+    `https://<ref>.supabase.co/auth/v1/verify`.
+  - The owner's mail provider opened that link 9 seconds after it was
+    sent (`email_confirmed_at`, with no session or sign-in), which used
+    the one-time token; the owner's click then failed as expired. Links
+    to `localhost` are safe from such scanners, which is why local
+    sign-in never hit this.
+  - The dashboard would not let the owner edit the templates (Source
+    greyed out), most likely because the project has no custom SMTP;
+    the docs checked don't say so.
+  - So decisions 7 and 8 change: the app's link
+    (`{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email`) must
+    go in both the Confirm sign up and the Magic link templates, and
+    custom SMTP comes first. Both move to the hosting step, which starts
+    with them and then runs the deferred sign-in checks.
+  - One confirmed user exists in the project's `auth.users` from this
+    attempt; it has never signed in.
+- Difference from the plan: in `web/`, loading `.env.hosted` with
+  `set -a` in a separate step was easy to miss (the dev server then used
+  `.env.local` and the local stack). The README starts each app with
+  `env $(...)` in one command instead.
 
 ## Out of scope
 
 - Hosting the web app and API (the next decision). It brings a real
-  Site URL and redirect URLs, custom SMTP, and maybe the transaction
-  pooler.
+  Site URL and redirect URLs, custom SMTP with both email templates
+  changed (see step 1 under Progress), the sign-in checks deferred from
+  step 1, and maybe the transaction pooler.
 - Moving existing local study records into the hosted database.
 - Instructor access, account deletion (and with it the foreign keys of
   decision 3) and data export.

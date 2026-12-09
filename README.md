@@ -145,6 +145,28 @@ UPDATE attempt SET user_id = '<your id>'
 WHERE user_id = '00000000-0000-0000-0000-000000000000';
 ```
 
+### Using the hosted project
+
+Auth and the database can also run on the hosted Supabase project
+(`docs/plans/09-hosting.md`), with the API and web app still local. Put
+its values in two git-ignored files:
+
+| File | Values |
+|---|---|
+| `api/.env.hosted` | `DATABASE_URL` (Connect > Session pooler, port 5432), `SUPABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY` |
+| `web/.env.hosted` | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+
+Start each app with them in the same command; variables set this way win
+over `.env` files:
+
+```
+cd api && env $(grep -v '^#' .env.hosted | xargs) uv run fastapi dev src/waypoint_api/main.py
+cd web && env $(grep -v '^#' .env.hosted | xargs) npm run dev
+```
+
+Signing in on the hosted project doesn't work yet: it needs custom SMTP
+(plan 09, step 1 findings).
+
 Source documents and curriculum (downloads about 140 MB into `data/`):
 
 ```
